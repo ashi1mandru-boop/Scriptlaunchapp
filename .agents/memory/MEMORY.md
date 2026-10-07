@@ -1,0 +1,1 @@
+- [Generated app sharing](generation-safety.md) — keep generated apps owner-only and avoid giving visitors the deploying owner's permissions.

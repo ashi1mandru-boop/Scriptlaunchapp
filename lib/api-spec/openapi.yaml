@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: apps-script
+    description: Generate and deploy Google Apps Script web apps
 paths:
   /healthz:
     get:
@@ -24,7 +26,64 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /apps-script/config:
+    get:
+      operationId: getAppsScriptConfig
+      tags: [apps-script]
+      summary: Get generator configuration
+      description: Returns public OAuth configuration and upload limits for the app.
+      responses:
+        "200":
+          description: Generator configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppsScriptConfig"
+  /apps-script/deploy:
+    post:
+      operationId: deployAppsScript
+      tags: [apps-script]
+      summary: Generate and deploy an Apps Script web app
+      description: Parses uploaded reference files, generates Apps Script code, and deploys it to the authenticated user's Google account.
+      security:
+        - GoogleAccessToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/AppsScriptGenerationInput"
+      responses:
+        "201":
+          description: Apps Script web app deployed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppsScriptDeployment"
+        "400":
+          description: Invalid description or unsupported upload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Google authorization is missing or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "502":
+          description: Generation or Google deployment failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
+  securitySchemes:
+    GoogleAccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: OAuth2 access token
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +92,73 @@ components:
           type: string
       required:
         - status
+    AppsScriptConfig:
+      type: object
+      properties:
+        googleClientId:
+          type: ["string", "null"]
+        claudeReady:
+          type: boolean
+        maxFileCount:
+          type: integer
+        maxFileSizeBytes:
+          type: integer
+        allowedExtensions:
+          type: array
+          items:
+            type: string
+        oauthScopes:
+          type: array
+          items:
+            type: string
+      required:
+        - googleClientId
+        - claudeReady
+        - maxFileCount
+        - maxFileSizeBytes
+        - allowedExtensions
+        - oauthScopes
+    AppsScriptGenerationInput:
+      type: object
+      properties:
+        description:
+          type: string
+          minLength: 10
+          maxLength: 12000
+        files:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            format: binary
+      required:
+        - description
+    AppsScriptDeployment:
+      type: object
+      properties:
+        scriptId:
+          type: string
+        deploymentId:
+          type: string
+        webAppUrl:
+          type: string
+          format: uri
+        editorUrl:
+          type: string
+          format: uri
+        title:
+          type: string
+      required:
+        - scriptId
+        - deploymentId
+        - webAppUrl
+        - editorUrl
+        - title
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
 

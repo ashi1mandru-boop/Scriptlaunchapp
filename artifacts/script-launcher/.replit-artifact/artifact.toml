@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "ScriptLaunch"
+description = "Turn a project brief and reference documents into a Google Apps Script web app. Generate code with Claude, then deploy it to the user's Google account using Apps Script APIs and Google OAuth."
+version = "1.0.0"
+id = "artifacts/script-launcher"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24367
+
+[services.development]
+run = "pnpm --filter @workspace/script-launcher run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/script-launcher", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/script-launcher/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24367"
+BASE_PATH = "/"

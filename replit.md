@@ -1,6 +1,6 @@
-# [Project name]
+# ScriptLaunch
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+ScriptLaunch generates and deploys private Google Apps Script web apps from a project description and reference files.
 
 ## Run & Operate
 
@@ -9,7 +9,18 @@ _Replace the heading above with the project's name, and this line with one sente
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required generator configuration: `GOOGLE_OAUTH_CLIENT_ID` — a Google OAuth web-application client ID (public configuration, not a client secret).
+- Claude uses Replit AI Integrations; its managed environment variables are provisioned automatically.
+
+## Google setup
+
+1. Create a Google Cloud project and enable the Apps Script API and Drive API.
+2. Configure its OAuth consent screen. While the consent app is in Testing, add the intended Google accounts as test users.
+3. Create an OAuth client with application type **Web application**. Add the app's exact preview origin and, after publishing, its published origin to **Authorized JavaScript origins**. This app uses Google Identity Services' token popup flow; no redirect URI or client secret is used.
+4. Set `GOOGLE_OAUTH_CLIENT_ID` to that client ID, then restart the API server.
+5. Each user must enable Google Apps Script API access at https://script.google.com/home/usersettings and authorize the requested project, deployment, and Drive scopes in the app.
+
+Generated apps default to owner-only access and execute as the accessing user. Review generated source and adjust sharing deliberately in the Apps Script editor. Uploaded files are parsed in memory and are not retained; their extracted contents are sent to Claude.
 
 ## Stack
 
@@ -30,7 +41,7 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+The single-page generator accepts PDF, Excel, CSV, TXT, and DOCX references. The server parses documents, generates complete Apps Script source with Claude, creates a Google project, uploads its content, creates an immutable version, deploys it, and returns Google's actual web-app URL. No successful deployment is simulated when Google configuration is missing.
 
 ## User preferences
 
