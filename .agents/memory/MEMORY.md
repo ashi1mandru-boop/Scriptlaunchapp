@@ -1,3 +1,4 @@
 - [Generated app sharing](generation-safety.md) — keep generated apps owner-only and avoid giving visitors the deploying owner's permissions.
+- [Generation budgets](generation-budgets.md) — recover long responses without reducing requested features; keep retries bounded and incomplete drafts undeployable.
 - [Google OAuth verification](google-oauth-verification.md) — validate published and preview origins separately; mocked approval tests do not prove real deployment.
 - [Spreadsheet security](spreadsheet-security.md) — npm xlsx is outdated; official patched SheetJS can still trigger overly broad OSV alerts.
