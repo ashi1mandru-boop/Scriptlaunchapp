@@ -162,3 +162,11 @@ overrides:
   js-yaml: '4.3.2'
   # Express's transitive proxy-addr must include the critical security fix.
   proxy-addr: '2.0.8'
+  source-map-js: '1.2.2'
+  'brace-expansion@^5': '5.0.12'
+  'fast-uri@^3': '3.1.8'
+  # Typography still pins v6; v7 keeps the selector API and fixes CPU exhaustion.
+  '@tailwindcss/typography>postcss-selector-parser': '7.1.6'
+  # Only bin/mammoth imports argparse. This app uses extractRawText, never
+  # Mammoth's CLI; omit that unused path and its unpatched sprintf-js dependency.
+  'mammoth>argparse': '-'

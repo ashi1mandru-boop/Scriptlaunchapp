@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "fs";
+import { glob } from "node:fs/promises";
 import path from "path";
-import glob from "fast-glob";
 import chokidar from "chokidar";
 import type { FSWatcher } from "chokidar";
 import type { Plugin } from "vite";
@@ -11,6 +11,15 @@ const GENERATED_MODULE = "src/.generated/mockup-components.ts";
 interface DiscoveredComponent {
   globKey: string;
   importPath: string;
+}
+
+export async function discoverMockupFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
+  for await (const file of glob(`${MOCKUPS_DIR}/**/*.tsx`, {
+    cwd: root,
+    exclude: ["**/_*/**", "**/_*.tsx", "**/.*/**", "**/.*.tsx"],
+  })) files.push(file);
+  return files.sort();
 }
 
 export function mockupPreviewPlugin(): Plugin {
@@ -40,10 +49,7 @@ export function mockupPreviewPlugin(): Plugin {
   }
 
   async function discoverComponents(): Promise<Array<DiscoveredComponent>> {
-    const files = await glob(`${MOCKUPS_DIR}/**/*.tsx`, {
-      cwd: root,
-      ignore: ["**/_*/**", "**/_*.tsx"],
-    });
+    const files = await discoverMockupFiles(root);
 
     return files.map((f) => ({
       globKey: "./" + f.slice("src/".length),
