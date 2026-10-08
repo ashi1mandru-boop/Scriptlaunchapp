@@ -160,3 +160,5 @@ overrides:
   esbuild: "0.28.2"
   # orval pins js-yaml to an exact version older than the CVE fix (>=4.3.2)
   js-yaml: '4.3.2'
+  # Express's transitive proxy-addr must include the critical security fix.
+  proxy-addr: '2.0.8'
