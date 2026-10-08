@@ -38,6 +38,23 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
         <span>{expired ? `This draft expired at ${formatExpiry(draft.expiresAt)}. Discard it and generate a new one.` : `Expires ${formatExpiry(draft.expiresAt)}. After that it cannot be deployed. Reloading or discarding clears the sources.`}</span>
       </div>
 
+      {draft.preparation && (
+        <div data-testid="prepared-brief" className="mt-4 rounded-lg border border-[#dce2d8] bg-[#f4f5ee] p-3.5">
+          <p className="text-[11px] font-bold text-[#385246]">Automatic input preparation</p>
+          <p className="mt-1 text-[11px] leading-5 text-[#62766c]">
+            ~{draft.preparation.originalEstimatedTokens.toLocaleString()} → ~{draft.preparation.preparedEstimatedTokens.toLocaleString()} estimated input tokens.
+            {' '}{draft.preparation.preparedBytes.toLocaleString()} / {draft.preparation.byteBudget.toLocaleString()} UTF-8 bytes.
+          </p>
+          <p className="mt-1 text-[10px] leading-4 text-[#7b897e]">
+            Token counts are estimates, not exact billing counts. Code output has a separate {draft.preparation.outputTokensPerResponse.toLocaleString()}-token limit per response. Check the brief and sources against your requirements before approving.
+          </p>
+          <details className="mt-2">
+            <summary className="cursor-pointer text-[11px] font-semibold text-[#456654]">Inspect prepared brief</summary>
+            <pre tabIndex={0} aria-label="Prepared project brief" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#fffdf8] p-3 text-[11px] leading-5 text-[#2f4a3e]">{draft.preparation.brief}</pre>
+          </details>
+        </div>
+      )}
+
       <div className="mt-4 rounded-lg bg-[#f1f1e9] p-3.5">
         <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#385246]"><ShieldCheck size={13} /> Likely Google services used</p>
         {draft.capabilities.length > 0 ? (

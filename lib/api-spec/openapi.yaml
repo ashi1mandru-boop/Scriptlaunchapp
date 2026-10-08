@@ -220,6 +220,8 @@ components:
       type: object
       required: [title, files, capabilities, expiresAt, reviewToken]
       properties:
+        preparation:
+          $ref: "#/components/schemas/AppsScriptPreparation"
         title:
           type: string
           minLength: 1
@@ -240,6 +242,29 @@ components:
         reviewToken:
           type: string
           pattern: "^[a-f0-9]{64}$"
+    AppsScriptPreparation:
+      type: object
+      required: [brief, originalEstimatedTokens, preparedEstimatedTokens, preparedBytes, byteBudget, outputTokensPerResponse]
+      properties:
+        brief:
+          type: string
+          maxLength: 6000
+        originalEstimatedTokens:
+          type: integer
+          minimum: 0
+        preparedEstimatedTokens:
+          type: integer
+          minimum: 0
+        preparedBytes:
+          type: integer
+          minimum: 1
+          maximum: 6000
+        byteBudget:
+          type: integer
+          enum: [6000]
+        outputTokensPerResponse:
+          type: integer
+          enum: [8192]
     AppsScriptApprovalInput:
       type: object
       required: [approved, draft]

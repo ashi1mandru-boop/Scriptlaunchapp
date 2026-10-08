@@ -47,6 +47,14 @@ export const GenerateAppsScriptBody = zod.object({
   "files": zod.array(zod.instanceof(Blob)).max(generateAppsScriptBodyFilesMax).optional()
 })
 
+export const generateAppsScriptResponsePreparationBriefMax = 6000;
+
+export const generateAppsScriptResponsePreparationOriginalEstimatedTokensMin = 0;
+
+export const generateAppsScriptResponsePreparationPreparedEstimatedTokensMin = 0;
+
+export const generateAppsScriptResponsePreparationPreparedBytesMax = 6000;
+
 export const generateAppsScriptResponseTitleMax = 80;
 
 export const generateAppsScriptResponseFilesItemNameMax = 61;
@@ -60,6 +68,14 @@ export const generateAppsScriptResponseReviewTokenRegExp = new RegExp('^[a-f0-9]
 
 
 export const GenerateAppsScriptResponse = zod.object({
+  "preparation": zod.object({
+  "brief": zod.string().max(generateAppsScriptResponsePreparationBriefMax),
+  "originalEstimatedTokens": zod.number().int().min(generateAppsScriptResponsePreparationOriginalEstimatedTokensMin),
+  "preparedEstimatedTokens": zod.number().int().min(generateAppsScriptResponsePreparationPreparedEstimatedTokensMin),
+  "preparedBytes": zod.number().int().min(1).max(generateAppsScriptResponsePreparationPreparedBytesMax),
+  "byteBudget": zod.literal(6000),
+  "outputTokensPerResponse": zod.literal(8192)
+}).optional(),
   "title": zod.string().min(1).max(generateAppsScriptResponseTitleMax),
   "files": zod.array(zod.object({
   "name": zod.string().min(1).max(generateAppsScriptResponseFilesItemNameMax),
@@ -79,6 +95,14 @@ export const GenerateAppsScriptResponse = zod.object({
  * Verifies the signed, unmodified source bundle and explicit approval before creating an owner-only Google project. Does not regenerate code.
  * @summary Deploy explicitly approved generated sources
  */
+export const deployAppsScriptBodyDraftPreparationBriefMax = 6000;
+
+export const deployAppsScriptBodyDraftPreparationOriginalEstimatedTokensMin = 0;
+
+export const deployAppsScriptBodyDraftPreparationPreparedEstimatedTokensMin = 0;
+
+export const deployAppsScriptBodyDraftPreparationPreparedBytesMax = 6000;
+
 export const deployAppsScriptBodyDraftTitleMax = 80;
 
 export const deployAppsScriptBodyDraftFilesItemNameMax = 61;
@@ -94,6 +118,14 @@ export const deployAppsScriptBodyDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{
 export const DeployAppsScriptBody = zod.object({
   "approved": zod.literal(true),
   "draft": zod.object({
+  "preparation": zod.object({
+  "brief": zod.string().max(deployAppsScriptBodyDraftPreparationBriefMax),
+  "originalEstimatedTokens": zod.number().int().min(deployAppsScriptBodyDraftPreparationOriginalEstimatedTokensMin),
+  "preparedEstimatedTokens": zod.number().int().min(deployAppsScriptBodyDraftPreparationPreparedEstimatedTokensMin),
+  "preparedBytes": zod.number().int().min(1).max(deployAppsScriptBodyDraftPreparationPreparedBytesMax),
+  "byteBudget": zod.literal(6000),
+  "outputTokensPerResponse": zod.literal(8192)
+}).optional(),
   "title": zod.string().min(1).max(deployAppsScriptBodyDraftTitleMax),
   "files": zod.array(zod.object({
   "name": zod.string().min(1).max(deployAppsScriptBodyDraftFilesItemNameMax),

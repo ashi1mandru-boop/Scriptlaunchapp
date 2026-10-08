@@ -65,7 +65,38 @@ export interface AppsScriptCapability {
   description: string;
 }
 
+export type AppsScriptPreparationByteBudget = typeof AppsScriptPreparationByteBudget[keyof typeof AppsScriptPreparationByteBudget];
+
+
+export const AppsScriptPreparationByteBudget = {
+  NUMBER_6000: 6000,
+} as const;
+
+export type AppsScriptPreparationOutputTokensPerResponse = typeof AppsScriptPreparationOutputTokensPerResponse[keyof typeof AppsScriptPreparationOutputTokensPerResponse];
+
+
+export const AppsScriptPreparationOutputTokensPerResponse = {
+  NUMBER_8192: 8192,
+} as const;
+
+export interface AppsScriptPreparation {
+  /** @maxLength 6000 */
+  brief: string;
+  /** @minimum 0 */
+  originalEstimatedTokens: number;
+  /** @minimum 0 */
+  preparedEstimatedTokens: number;
+  /**
+     * @minimum 1
+     * @maximum 6000
+     */
+  preparedBytes: number;
+  byteBudget: AppsScriptPreparationByteBudget;
+  outputTokensPerResponse: AppsScriptPreparationOutputTokensPerResponse;
+}
+
 export interface AppsScriptDraft {
+  preparation?: AppsScriptPreparation;
   /**
      * @minLength 1
      * @maxLength 80

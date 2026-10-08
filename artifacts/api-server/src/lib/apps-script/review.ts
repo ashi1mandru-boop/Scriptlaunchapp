@@ -20,6 +20,7 @@ function signature(owner: string, draft: Omit<ReviewDraft, "reviewToken">) {
     files: draft.files.map(({ name, type, source }) => ({ name, type, source })),
     capabilities: draft.capabilities.map(({ service, description }) => ({ service, description })),
     expiresAt: draft.expiresAt,
+    preparation: draft.preparation,
   })).digest("hex");
 }
 

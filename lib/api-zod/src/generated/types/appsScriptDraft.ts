@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AppsScriptCapability } from './appsScriptCapability';
+import type { AppsScriptPreparation } from './appsScriptPreparation';
 import type { AppsScriptSource } from './appsScriptSource';
 
 export interface AppsScriptDraft {
+  preparation?: AppsScriptPreparation;
   /**
      * @minLength 1
      * @maxLength 80

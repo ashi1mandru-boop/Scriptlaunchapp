@@ -340,6 +340,11 @@ function Home() {
                   </span>
                   <span className="shrink-0 font-mono text-[#a0a89f]">{description.length.toLocaleString()} / 12,000</span>
                 </div>
+                <p data-testid="input-token-estimate" className="mt-2 text-[11px] leading-5 text-[#62766c]">
+                  Description: ~{Math.ceil(new TextEncoder().encode(description).length / 3).toLocaleString()} estimated tokens (files not included).
+                  We automatically prepare a concise brief within 6,000 UTF-8 bytes before coding. Code has a separate 8,192-token limit per response; large apps may need continuation.
+                </p>
+                <p className="mt-1 text-[10px] leading-4 text-[#8b9990]">Preparation adds an AI step and may use additional credits. Estimates vary by language; you can inspect the prepared brief before deployment.</p>
               </div>
 
               <div>
@@ -465,7 +470,7 @@ function Home() {
                 disabled={!canGenerate}
                 className="group flex h-[50px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#df785b] px-5 text-[13px] font-bold text-[#fffaf4] shadow-[0_6px_16px_-8px_rgba(178,87,63,.65)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#cd674d] hover:shadow-[0_10px_20px_-10px_rgba(178,87,63,.7)] active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#d5d0c5] disabled:text-[#f8f5ed] disabled:shadow-none"
               >
-                {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />Generating sources<span className="ml-1 font-mono text-[10px] font-normal opacity-75">nothing is deployed yet</span></> : <>Generate for review <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
+                {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />Preparing brief & code<span className="ml-1 font-mono text-[10px] font-normal opacity-75">not deployed</span></> : <>Generate for review <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
               </button>}
               <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#929c93]"><LockKeyhole size={11} /> Tokens and sources stay in memory only. Reloading discards this draft.</p>
             </div>

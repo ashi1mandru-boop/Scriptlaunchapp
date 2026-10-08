@@ -31,6 +31,28 @@ test("the deployment contract rejects the old one-step request and absent/false 
   }
 });
 
+test("prepared brief survives the review contract and cannot be altered or removed", () => {
+  const preparation = {
+    brief: "PROJECT DESCRIPTION:\nEquipment tracker",
+    originalEstimatedTokens: 150,
+    preparedEstimatedTokens: 20,
+    preparedBytes: 38,
+    byteBudget: 6000 as const,
+    outputTokensPerResponse: 8192 as const,
+  };
+  const draft = createReviewDraft("owner", { ...app, preparation });
+  const response = JSON.parse(JSON.stringify(GenerateAppsScriptResponse.parse(draft)));
+  const approval = DeployAppsScriptBody.parse({ approved: true, draft: response });
+  const restored = { ...approval.draft, expiresAt: approval.draft.expiresAt.toISOString() };
+  assert.deepEqual(restored.preparation, preparation);
+  assert.doesNotThrow(() => validateReviewDraft("owner", restored));
+  const changed = structuredClone(restored);
+  changed.preparation!.brief = "Different requirements";
+  assert.throws(() => validateReviewDraft("owner", changed), /changed/);
+  delete changed.preparation;
+  assert.throws(() => validateReviewDraft("owner", changed), /changed/);
+});
+
 test("changing source, manifest, title, capability explanation, expiry, or owner invalidates approval", () => {
   const draft = createReviewDraft("owner", app);
   for (const change of [
