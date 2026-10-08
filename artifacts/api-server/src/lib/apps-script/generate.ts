@@ -3,7 +3,34 @@ import { Script } from "node:vm";
 
 export interface GeneratedApp {
   title: string;
-  files: { name: string; type: "SERVER_JS" | "HTML"; source: string }[];
+  files: { name: string; type: "SERVER_JS" | "HTML" | "JSON"; source: string }[];
+}
+
+export const PRIVATE_MANIFEST = {
+  timeZone: "Etc/UTC",
+  runtimeVersion: "V8",
+  exceptionLogging: "STACKDRIVER",
+  webapp: { access: "MYSELF", executeAs: "USER_ACCESSING" },
+};
+
+// Conservative text detection: this explains likely usage, not exact OAuth scopes
+// or a security verdict. Comments can match and dynamic access can be missed.
+export function describeCapabilities(files: GeneratedApp["files"]) {
+  const source = files.filter((file) => file.type !== "JSON").map((file) => file.source).join("\n");
+  const services = [
+    { pattern: /\b(?:SpreadsheetApp|Sheets)\b/, service: "Google Sheets", description: "May read, create, or change spreadsheets accessible to the user." },
+    { pattern: /\b(?:DriveApp|Drive)\b/, service: "Google Drive", description: "May read, create, or change files accessible to the user." },
+    { pattern: /\b(?:GmailApp|MailApp|Gmail)\b/, service: "Email", description: "May send email; Gmail APIs may also read or change mailbox data." },
+    { pattern: /\b(?:CalendarApp|Calendar)\b/, service: "Google Calendar", description: "May read or change calendars and events accessible to the user." },
+    { pattern: /\b(?:DocumentApp|Docs)\b/, service: "Google Docs", description: "May read, create, or change documents accessible to the user." },
+    { pattern: /\b(?:FormApp|Forms)\b/, service: "Google Forms", description: "May read or change forms and responses accessible to the user." },
+    { pattern: /\b(?:SlidesApp|Slides)\b/, service: "Google Slides", description: "May read or change presentations accessible to the user." },
+    { pattern: /\b(?:ContactsApp|People)\b/, service: "Google Contacts", description: "May read or change contact information accessible to the user." },
+    { pattern: /\b(?:UrlFetchApp|fetch|XMLHttpRequest|WebSocket)\b|https?:\/\//, service: "External connections", description: "May contact external websites or send data outside Google. Inspect destinations and payloads in the source." },
+    { pattern: /\bPropertiesService\b/, service: "Stored app data", description: "May persist values in Google Apps Script properties after the app runs." },
+    { pattern: /\bScriptApp\b/, service: "Script automation", description: "May manage triggers or run background actions; inspect the code for their purpose." },
+  ];
+  return services.filter((item) => item.pattern.test(source)).map(({ service, description }) => ({ service, description }));
 }
 
 export async function generateApp(description: string, references: string): Promise<GeneratedApp> {
@@ -60,5 +87,8 @@ Do not include markdown fences or commentary. Ensure valid JSON escaping and com
       !files.some((file) => file.name === "Index" && file.type === "HTML")) {
     throw new Error("The generated app is missing its web-app entry point.");
   }
-  return { title: candidate.title.trim().slice(0, 80) || "ScriptLaunch app", files };
+  return {
+    title: candidate.title.trim().slice(0, 80) || "ScriptLaunch app",
+    files: [...files, { name: "appsscript", type: "JSON", source: JSON.stringify(PRIVATE_MANIFEST, null, 2) }],
+  };
 }

@@ -39,12 +39,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AppsScriptConfig"
-  /apps-script/deploy:
+  /apps-script/generate:
     post:
-      operationId: deployAppsScript
+      operationId: generateAppsScript
       tags: [apps-script]
-      summary: Generate and deploy an Apps Script web app
-      description: Parses uploaded reference files, generates Apps Script code, and deploys it to the authenticated user's Google account.
+      summary: Generate sources for review without creating a Google project
+      description: Parses references and generates a temporary signed source bundle. Does not write to Google.
       security:
         - GoogleAccessToken: []
       requestBody:
@@ -54,12 +54,12 @@ paths:
             schema:
               $ref: "#/components/schemas/AppsScriptGenerationInput"
       responses:
-        "201":
-          description: Apps Script web app deployed
+        "200":
+          description: Generated sources ready for approval
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AppsScriptDeployment"
+                $ref: "#/components/schemas/AppsScriptDraft"
         "400":
           description: Invalid description or unsupported upload
           content:
@@ -73,7 +73,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "502":
-          description: Generation or Google deployment failed
+          description: Generation failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /apps-script/deploy:
+    post:
+      operationId: deployAppsScript
+      tags: [apps-script]
+      summary: Deploy explicitly approved generated sources
+      description: Verifies the signed, unmodified source bundle and explicit approval before creating an owner-only Google project. Does not regenerate code.
+      security:
+        - GoogleAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppsScriptApprovalInput"
+      responses:
+        "201":
+          description: Apps Script web app deployed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppsScriptDeployment"
+        "400":
+          description: Missing approval, modified, expired, or already deployed sources
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Google authorization is missing or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "502":
+          description: Google deployment failed
           content:
             application/json:
               schema:
@@ -154,6 +193,62 @@ components:
         - webAppUrl
         - editorUrl
         - title
+    AppsScriptSource:
+      type: object
+      required: [name, type, source]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 61
+        type:
+          type: string
+          enum: [SERVER_JS, HTML, JSON]
+        source:
+          type: string
+          minLength: 1
+          maxLength: 150000
+    AppsScriptCapability:
+      type: object
+      required: [service, description]
+      properties:
+        service:
+          type: string
+        description:
+          type: string
+    AppsScriptDraft:
+      type: object
+      required: [title, files, capabilities, expiresAt, reviewToken]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+        files:
+          type: array
+          minItems: 3
+          maxItems: 9
+          items:
+            $ref: "#/components/schemas/AppsScriptSource"
+        capabilities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppsScriptCapability"
+        expiresAt:
+          type: string
+          format: date-time
+        reviewToken:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+    AppsScriptApprovalInput:
+      type: object
+      required: [approved, draft]
+      properties:
+        approved:
+          type: boolean
+          enum: [true]
+        draft:
+          $ref: "#/components/schemas/AppsScriptDraft"
     ApiError:
       type: object
       properties:

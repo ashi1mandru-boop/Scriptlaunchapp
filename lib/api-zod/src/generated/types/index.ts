@@ -7,7 +7,12 @@
  */
 
 export * from './apiError';
+export * from './appsScriptApprovalInput';
+export * from './appsScriptCapability';
 export * from './appsScriptConfig';
 export * from './appsScriptDeployment';
+export * from './appsScriptDraft';
 export * from './appsScriptGenerationInput';
+export * from './appsScriptSource';
+export * from './appsScriptSourceType';
 export * from './healthStatus';

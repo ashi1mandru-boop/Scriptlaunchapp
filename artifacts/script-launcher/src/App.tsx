@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { getHealthCheckQueryKey, useDeployAppsScript, useGetAppsScriptConfig, useHealthCheck } from '@workspace/api-client-react';
-import type { AppsScriptDeployment } from '@workspace/api-client-react';
+import { getHealthCheckQueryKey, useDeployAppsScript, useGenerateAppsScript, useGetAppsScriptConfig, useHealthCheck } from '@workspace/api-client-react';
+import type { AppsScriptDeployment, AppsScriptDraft } from '@workspace/api-client-react';
+import { SourceReview } from '@/components/source-review';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -66,14 +67,31 @@ function Home() {
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState('');
   const [deployment, setDeployment] = useState<AppsScriptDeployment | null>(null);
+  const [draft, setDraft] = useState<AppsScriptDraft | null>(null);
+  const [approved, setApproved] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showScopes, setShowScopes] = useState(false);
   const tokenClient = useRef<{ requestAccessToken: (options?: { prompt?: string }) => void } | null>(null);
   const mounted = useRef(true);
 
   const deploy = useDeployAppsScript({
+    mutation: { gcTime: 0 },
     request: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   });
+  const generate = useGenerateAppsScript({
+    mutation: { gcTime: 0 },
+    request: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  });
+
+  useEffect(() => {
+    setExpired(false);
+    if (!draft) return;
+    const remaining = new Date(draft.expiresAt).getTime() - Date.now();
+    if (remaining <= 0) { setExpired(true); setApproved(false); return; }
+    const timer = window.setTimeout(() => { setExpired(true); setApproved(false); }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [draft]);
 
   useEffect(() => {
     mounted.current = true;
@@ -143,9 +161,20 @@ function Home() {
   const maxFileSize = config?.maxFileSizeBytes ?? 10 * 1024 * 1024;
   const extensionsLabel = allowedExtensions.map((extension) => extension.replace(/^\./, '').toUpperCase()).join(', ');
   const claudeUnavailable = !!config && !config.claudeReady;
-  const canDeploy = !!config?.googleClientId && !!config?.claudeReady && !!token && description.trim().length >= 10 && !deploy.isPending;
+  const busy = generate.isPending || deploy.isPending;
+  const canGenerate = !!config?.googleClientId && !!config?.claudeReady && !!token && description.trim().length >= 10 && !busy;
+  const canDeploy = !!config?.googleClientId && !!token && !!draft && !expired && !busy;
+
+  function discardDraft() {
+    if (busy) return;
+    setDraft(null);
+    setApproved(false);
+    generate.reset();
+    deploy.reset();
+  }
 
   function addFiles(fileList: FileList | File[]) {
+    if (busy) return;
     const incoming = Array.from(fileList);
     setFileError('');
     const accepted: File[] = [];
@@ -167,7 +196,7 @@ function Home() {
           accepted.some((existing) => existing.name === file.name && existing.size === file.size)) continue;
       accepted.push(file);
     }
-    if (accepted.length) setFiles((current) => [...current, ...accepted]);
+    if (accepted.length) { discardDraft(); setFiles((current) => [...current, ...accepted]); }
   }
 
   function connectGoogle() {
@@ -182,16 +211,36 @@ function Home() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canDeploy) return;
+    if (!canGenerate || draft) return;
     setFileError('');
     setDeployment(null);
-    deploy.mutate({ data: { description: description.trim(), ...(files.length ? { files } : {}) } }, {
+    setApproved(false);
+    deploy.reset();
+    generate.mutate({ data: { description: description.trim(), ...(files.length ? { files } : {}) } }, {
       onSuccess: (result) => {
-        setDeployment(result);
-        setToken(null);
+        setDraft(result);
+        setFiles([]);
+        generate.reset();
       },
       onError: (error) => {
         if (error.status === 401) setToken(null);
+      },
+    });
+  }
+
+  function approveDeployment() {
+    if (!canDeploy || !approved || !draft || Date.parse(draft.expiresAt) <= Date.now()) return;
+    deploy.mutate({ data: { approved: true, draft } }, {
+      onSuccess: (result) => {
+        setDeployment(result);
+        setDraft(null);
+        setApproved(false);
+        setToken(null);
+        deploy.reset();
+      },
+      onError: (error) => {
+        if (error.status === 401) setToken(null);
+        if (error.status === 502) { setDraft(null); setApproved(false); }
       },
     });
   }
@@ -268,7 +317,7 @@ function Home() {
                   <p className="text-[11px] text-[#88958d]">A clear brief makes a better first build.</p>
                 </div>
               </div>
-              <span className="hidden font-mono text-[10px] text-[#9ca69f] sm:block">STEP 1 OF 2</span>
+              <span className="hidden font-mono text-[10px] text-[#9ca69f] sm:block">GENERATE · REVIEW · DEPLOY</span>
             </div>
 
             <div className="space-y-6 px-5 py-6 sm:px-7 sm:py-7">
@@ -278,7 +327,8 @@ function Home() {
                   id="project-description"
                   data-testid="input-project-description"
                   value={description}
-                  onChange={(event) => setDescription(event.target.value)}
+                  onChange={(event) => { discardDraft(); setDescription(event.target.value); }}
+                  disabled={busy}
                   maxLength={12000}
                   rows={5}
                   placeholder="For example: Build a simple equipment checkout tool for our studio. Let the team reserve gear by date, see what's available, and send a confirmation email."
@@ -315,6 +365,7 @@ function Home() {
                     id="reference-files"
                     data-testid="input-reference-files"
                     type="file"
+                    disabled={busy}
                     multiple
                     accept={allowedExtensions.map((ext) => ext.startsWith('.') ? ext : `.${ext}`).join(',')}
                     className="sr-only"
@@ -328,7 +379,7 @@ function Home() {
                         <span className="text-[#668b75]">{fileGlyph(file)}</span>
                         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-[#405c4d]">{file.name}</span>
                         <span className="font-mono text-[10px] text-[#a0a89f]">{formatBytes(file.size)}</span>
-                        <button type="button" data-testid={`button-remove-file-${index}`} aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="grid h-7 w-7 place-items-center rounded-md text-[#839087] transition hover:bg-[#f4e5df] hover:text-[#b75d45]"><X size={14} /></button>
+                        <button type="button" disabled={busy} data-testid={`button-remove-file-${index}`} aria-label={`Remove ${file.name}`} onClick={() => { discardDraft(); setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index)); }} className="grid h-7 w-7 place-items-center rounded-md text-[#839087] transition hover:bg-[#f4e5df] hover:text-[#b75d45]"><X size={14} /></button>
                       </div>
                     ))}
                   </div>
@@ -341,8 +392,8 @@ function Home() {
               <div className="mb-4 flex items-center gap-3">
                 <span className="grid h-8 w-8 place-items-center rounded-full bg-[#f7e7dd] font-mono text-[12px] font-medium text-[#b96248]">02</span>
                 <div>
-                  <h2 className="font-[Manrope] text-[15px] font-bold tracking-[-.025em]">Connect & deploy</h2>
-                  <p className="text-[11px] text-[#88958d]">Private to your Google account by default. Change sharing in Apps Script when ready.</p>
+                  <h2 className="font-[Manrope] text-[15px] font-bold tracking-[-.025em]">Generate, review & approve</h2>
+                  <p className="text-[11px] text-[#88958d]">Nothing is created in Google until you explicitly approve deployment.</p>
                 </div>
               </div>
 
@@ -372,7 +423,7 @@ function Home() {
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#e7f0e7] text-[#4d8064]"><Globe2 size={18} /></span>
                     <div><p className="text-[12px] font-bold text-[#365344]">{token ? 'Google account connected' : 'Authorize with Google'}</p><p className="mt-0.5 text-[10px] text-[#929c93]">{token ? 'Temporary access · kept only in memory' : 'One-time approval to create and publish your app'}</p></div>
                   </div>
-                  <button type="button" data-testid="button-google-authorize" onClick={token ? () => setToken(null) : connectGoogle} disabled={oauthLoading} className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[11px] font-bold transition active:scale-[.98] disabled:cursor-wait disabled:opacity-60 ${token ? 'border border-[#dce2d8] bg-white text-[#557062] hover:bg-[#f4f5ee]' : 'bg-[#245c4b] text-[#fffaf1] hover:bg-[#194b3c]'}`}>
+                  <button type="button" data-testid="button-google-authorize" onClick={token ? () => { discardDraft(); setToken(null); } : connectGoogle} disabled={oauthLoading || busy} className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[11px] font-bold transition active:scale-[.98] disabled:cursor-wait disabled:opacity-60 ${token ? 'border border-[#dce2d8] bg-white text-[#557062] hover:bg-[#f4f5ee]' : 'bg-[#245c4b] text-[#fffaf1] hover:bg-[#194b3c]'}`}>
                     {oauthLoading ? <LoaderCircle size={14} className="animate-spin" /> : token ? <><X size={13} /> Disconnect</> : <><LockKeyhole size={13} /> Continue with Google</>}
                   </button>
                 </div>
@@ -384,26 +435,39 @@ function Home() {
                   <button type="button" data-testid="button-toggle-scopes" aria-expanded={showScopes} onClick={() => setShowScopes((open) => !open)} className="inline-flex items-center gap-1.5 text-[10px] font-medium text-[#7d8d82] hover:text-[#3d6754]">
                     <ShieldCheck size={13} /> Review Google permissions <ChevronDown size={12} className={`transition-transform ${showScopes ? 'rotate-180' : ''}`} />
                   </button>
-                  {showScopes && <div className="mt-2 rounded-lg bg-[#f1f1e9] p-3 text-[10px] leading-5 text-[#708076]">{config.oauthScopes.map((scope) => <div key={scope} className="break-all">{scope}</div>)}</div>}
+                  {showScopes && <div className="mt-2 rounded-lg bg-[#f1f1e9] p-3 text-[10px] leading-5 text-[#708076]">
+                    <p className="mb-2">ScriptLaunch requests permission to create and update Apps Script projects, publish deployments, and access Drive files created or opened with this app. These are launcher permissions, separate from services the generated app may request when it runs.</p>
+                    {config.oauthScopes.map((scope) => <div key={scope} className="break-all">{scope}</div>)}
+                  </div>}
                 </div>
               )}
 
-              {deploy.isError && (
+              {(deploy.isError || generate.isError) && (
                 <div role="alert" data-testid="status-deploy-error" className="mb-4 flex items-start gap-2.5 rounded-lg border border-[#e8c8bb] bg-[#fff1ea] px-3.5 py-3 text-[11px] leading-5 text-[#8b4e3d]">
                   <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#ba5e47]" />
-                  <span>We couldn't finish that deployment. Your brief and files are still here. {((deploy.error as { error?: string; message?: string })?.error || (deploy.error as { message?: string })?.message || 'Please try again.')}</span>
+                  <span>{deploy.isError ? 'Deployment did not finish. ' : 'Generation did not finish. '}{(deploy.error || generate.error)?.message || 'Please try again.'}</span>
                 </div>
               )}
 
-              <button
+              {draft ? <SourceReview
+                key={draft.reviewToken}
+                draft={draft}
+                approved={approved}
+                onApprovedChange={setApproved}
+                onDeploy={approveDeployment}
+                onDiscard={discardDraft}
+                deploying={deploy.isPending}
+                canDeploy={canDeploy}
+                expired={expired}
+              /> : <button
                 type="submit"
-                data-testid="button-deploy"
-                disabled={!canDeploy}
+                data-testid="button-generate"
+                disabled={!canGenerate}
                 className="group flex h-[50px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#df785b] px-5 text-[13px] font-bold text-[#fffaf4] shadow-[0_6px_16px_-8px_rgba(178,87,63,.65)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#cd674d] hover:shadow-[0_10px_20px_-10px_rgba(178,87,63,.7)] active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#d5d0c5] disabled:text-[#f8f5ed] disabled:shadow-none"
               >
-                {deploy.isPending ? <><LoaderCircle size={16} className="animate-spin" />Building your app<span className="ml-1 font-mono text-[10px] font-normal opacity-75">this may take a moment</span></> : <>Generate & deploy <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
-              </button>
-              <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#929c93]"><LockKeyhole size={11} /> Your Google access token is temporary and never saved.</p>
+                {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />Generating sources<span className="ml-1 font-mono text-[10px] font-normal opacity-75">nothing is deployed yet</span></> : <>Generate for review <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
+              </button>}
+              <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#929c93]"><LockKeyhole size={11} /> Tokens and sources stay in memory only. Reloading discards this draft.</p>
             </div>
           </form>
 
@@ -424,7 +488,7 @@ function Home() {
                   <button type="button" data-testid="button-copy-deployed-link" onClick={copyLink} className="mt-3 w-full rounded-lg border border-[#d4e1d2] bg-[#fbfdf8] py-2.5 text-[11px] font-semibold text-[#4b6b54] transition hover:bg-[#e9f2e6]">{copied ? 'Link copied' : 'Copy app link'}</button>
                   <a data-testid="link-script-editor" href={deployment.editorUrl} target="_blank" rel="noreferrer" className="mt-3 flex items-center justify-center gap-1.5 text-[10px] font-semibold text-[#66826d] hover:text-[#345d43]">Open in Apps Script editor <ArrowUpRight size={12} /></a>
                 </div>
-                <button type="button" data-testid="button-new-build" onClick={() => { setDeployment(null); setToken(null); }} className="flex w-full items-center justify-center gap-2 border-t border-[#dce8d9] py-3 text-[11px] font-semibold text-[#718876] hover:bg-[#ecf4e9]"><Plus size={13} /> Start another build</button>
+                <button type="button" data-testid="button-new-build" onClick={() => { discardDraft(); setDeployment(null); setToken(null); }} className="flex w-full items-center justify-center gap-2 border-t border-[#dce8d9] py-3 text-[11px] font-semibold text-[#718876] hover:bg-[#ecf4e9]"><Plus size={13} /> Start another build</button>
               </section>
             ) : (
               <section className="overflow-hidden rounded-[22px] border border-[#ded9ce] bg-[#eae7dc]">
@@ -437,7 +501,7 @@ function Home() {
                     {[
                       { n: '01', title: 'Share the idea', copy: 'Describe the little tool you wish you had.', icon: <FileUp size={15} />, active: true },
                       { n: '02', title: 'We build it', copy: 'Your brief becomes a working Apps Script.', icon: <Sparkles size={15} />, active: false },
-                      { n: '03', title: 'It goes live', copy: 'Deployed to your Google account.', icon: <Globe2 size={15} />, active: false },
+                      { n: '03', title: 'You approve it', copy: 'Inspect the sources, then deploy privately.', icon: <ShieldCheck size={15} />, active: false },
                     ].map((step, index) => (
                       <div key={step.n} className="relative flex gap-3.5 pb-5 last:pb-1">
                         {index < 2 && <span className="absolute left-[15px] top-[32px] h-[calc(100%-20px)] w-px border-l border-dashed border-[#b5b9a9]" />}

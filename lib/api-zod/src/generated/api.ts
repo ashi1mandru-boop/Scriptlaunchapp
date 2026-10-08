@@ -32,19 +32,81 @@ export const GetAppsScriptConfigResponse = zod.object({
 
 
 /**
- * Parses uploaded reference files, generates Apps Script code, and deploys it to the authenticated user's Google account.
- * @summary Generate and deploy an Apps Script web app
+ * Parses references and generates a temporary signed source bundle. Does not write to Google.
+ * @summary Generate sources for review without creating a Google project
  */
-export const deployAppsScriptBodyDescriptionMin = 10;
-export const deployAppsScriptBodyDescriptionMax = 12000;
+export const generateAppsScriptBodyDescriptionMin = 10;
+export const generateAppsScriptBodyDescriptionMax = 12000;
 
-export const deployAppsScriptBodyFilesMax = 5;
+export const generateAppsScriptBodyFilesMax = 5;
 
+
+
+export const GenerateAppsScriptBody = zod.object({
+  "description": zod.string().min(generateAppsScriptBodyDescriptionMin).max(generateAppsScriptBodyDescriptionMax),
+  "files": zod.array(zod.instanceof(Blob)).max(generateAppsScriptBodyFilesMax).optional()
+})
+
+export const generateAppsScriptResponseTitleMax = 80;
+
+export const generateAppsScriptResponseFilesItemNameMax = 61;
+
+export const generateAppsScriptResponseFilesItemSourceMax = 150000;
+
+export const generateAppsScriptResponseFilesMin = 3;
+export const generateAppsScriptResponseFilesMax = 9;
+
+export const generateAppsScriptResponseReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+
+
+export const GenerateAppsScriptResponse = zod.object({
+  "title": zod.string().min(1).max(generateAppsScriptResponseTitleMax),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(generateAppsScriptResponseFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(generateAppsScriptResponseFilesItemSourceMax)
+})).min(generateAppsScriptResponseFilesMin).max(generateAppsScriptResponseFilesMax),
+  "capabilities": zod.array(zod.object({
+  "service": zod.string(),
+  "description": zod.string()
+})),
+  "expiresAt": zod.coerce.date(),
+  "reviewToken": zod.string().regex(generateAppsScriptResponseReviewTokenRegExp)
+})
+
+
+/**
+ * Verifies the signed, unmodified source bundle and explicit approval before creating an owner-only Google project. Does not regenerate code.
+ * @summary Deploy explicitly approved generated sources
+ */
+export const deployAppsScriptBodyDraftTitleMax = 80;
+
+export const deployAppsScriptBodyDraftFilesItemNameMax = 61;
+
+export const deployAppsScriptBodyDraftFilesItemSourceMax = 150000;
+
+export const deployAppsScriptBodyDraftFilesMin = 3;
+export const deployAppsScriptBodyDraftFilesMax = 9;
+
+export const deployAppsScriptBodyDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 
 
 export const DeployAppsScriptBody = zod.object({
-  "description": zod.string().min(deployAppsScriptBodyDescriptionMin).max(deployAppsScriptBodyDescriptionMax),
-  "files": zod.array(zod.instanceof(Blob)).max(deployAppsScriptBodyFilesMax).optional()
+  "approved": zod.literal(true),
+  "draft": zod.object({
+  "title": zod.string().min(1).max(deployAppsScriptBodyDraftTitleMax),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(deployAppsScriptBodyDraftFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(deployAppsScriptBodyDraftFilesItemSourceMax)
+})).min(deployAppsScriptBodyDraftFilesMin).max(deployAppsScriptBodyDraftFilesMax),
+  "capabilities": zod.array(zod.object({
+  "service": zod.string(),
+  "description": zod.string()
+})),
+  "expiresAt": zod.coerce.date(),
+  "reviewToken": zod.string().regex(deployAppsScriptBodyDraftReviewTokenRegExp)
+})
 })
 
 export const DeployAppsScriptResponse = zod.object({

@@ -1,0 +1,14 @@
+import { build } from "esbuild";
+import { mkdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+
+await mkdir(".cache", { recursive: true });
+await build({
+  entryPoints: ["tests/source-review.test.ts"],
+  outfile: ".cache/source-review.test.mjs",
+  platform: "node",
+  bundle: true,
+  external: ["googleapis", "@anthropic-ai/sdk"],
+  format: "esm",
+});
+execFileSync(process.execPath, ["--test", ".cache/source-review.test.mjs"], { stdio: "inherit" });

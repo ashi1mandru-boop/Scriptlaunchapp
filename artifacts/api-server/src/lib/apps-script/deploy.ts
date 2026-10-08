@@ -10,7 +10,9 @@ export async function validateGoogleAccess(accessToken: string) {
   if (!OAUTH_SCOPES.every((scope) => info.scopes.includes(scope))) {
     throw new Error("Google authorization is missing Apps Script or Drive permissions. Reconnect Google and grant the requested permissions.");
   }
-  return auth;
+  // Prefer a stable account identifier so refreshing authorization for the same
+  // account does not lose the review. Never bind a draft to a different account.
+  return { auth, owner: info.sub ?? info.user_id ?? accessToken };
 }
 
 export async function deployGeneratedApp(auth: InstanceType<typeof google.auth.OAuth2>, app: GeneratedApp) {
@@ -23,16 +25,8 @@ export async function deployGeneratedApp(auth: InstanceType<typeof google.auth.O
     await script.projects.updateContent({
       scriptId,
       requestBody: {
-        files: [...app.files, {
-          name: "appsscript",
-          type: "JSON",
-          source: JSON.stringify({
-            timeZone: "Etc/UTC",
-            runtimeVersion: "V8",
-            exceptionLogging: "STACKDRIVER",
-            webapp: { access: "MYSELF", executeAs: "USER_ACCESSING" },
-          }),
-        }],
+        // Deploy exactly the reviewed bundle, including the owner-only manifest.
+        files: app.files,
       },
     });
     const version = await script.projects.versions.create({

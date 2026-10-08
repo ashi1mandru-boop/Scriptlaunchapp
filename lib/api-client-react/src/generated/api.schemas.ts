@@ -37,6 +37,56 @@ export interface AppsScriptDeployment {
   title: string;
 }
 
+export type AppsScriptSourceType = typeof AppsScriptSourceType[keyof typeof AppsScriptSourceType];
+
+
+export const AppsScriptSourceType = {
+  SERVER_JS: 'SERVER_JS',
+  HTML: 'HTML',
+  JSON: 'JSON',
+} as const;
+
+export interface AppsScriptSource {
+  /**
+     * @minLength 1
+     * @maxLength 61
+     */
+  name: string;
+  type: AppsScriptSourceType;
+  /**
+     * @minLength 1
+     * @maxLength 150000
+     */
+  source: string;
+}
+
+export interface AppsScriptCapability {
+  service: string;
+  description: string;
+}
+
+export interface AppsScriptDraft {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+  /**
+     * @minItems 3
+     * @maxItems 9
+     */
+  files: AppsScriptSource[];
+  capabilities: AppsScriptCapability[];
+  expiresAt: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  reviewToken: string;
+}
+
+export interface AppsScriptApprovalInput {
+  approved: true;
+  draft: AppsScriptDraft;
+}
+
 export interface ApiError {
   error: string;
 }

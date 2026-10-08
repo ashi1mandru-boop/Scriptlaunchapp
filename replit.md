@@ -41,7 +41,7 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 ## Product
 
-The single-page generator accepts PDF, Excel, CSV, TXT, and DOCX references. The server parses documents, generates complete Apps Script source with Claude, creates a Google project, uploads its content, creates an immutable version, deploys it, and returns Google's actual web-app URL. No successful deployment is simulated when Google configuration is missing.
+The single-page generator accepts PDF, Excel, CSV, TXT, and DOCX references. Generation returns complete Claude-generated sources, the owner-only manifest, and a heuristic service-capability summary without writing to Google. Inspecting source is optional, but explicit approval is required before creating the Google project and deploying the exact reviewed files. Signed reviews expire after 30 minutes and become invalid on server restart; sources and OAuth tokens are never persisted. A review can be submitted for deployment only once, including partial failures, to prevent duplicate projects on retry. Google authorization can be refreshed for the same account where Google provides a stable account identifier. No successful deployment is simulated when Google configuration is missing.
 
 ## User preferences
 

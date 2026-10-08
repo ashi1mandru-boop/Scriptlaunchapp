@@ -21,8 +21,10 @@ import type {
 
 import type {
   ApiError,
+  AppsScriptApprovalInput,
   AppsScriptConfig,
   AppsScriptDeployment,
+  AppsScriptDraft,
   AppsScriptGenerationInput,
   HealthStatus
 } from './api.schemas';
@@ -210,6 +212,86 @@ export function useGetAppsScriptConfig<TData = Awaited<ReturnType<typeof getApps
 
 
 
+export const getGenerateAppsScriptUrl = () => {
+
+
+
+
+  return `/api/apps-script/generate`
+}
+
+/**
+ * Parses references and generates a temporary signed source bundle. Does not write to Google.
+ * @summary Generate sources for review without creating a Google project
+ */
+export const generateAppsScript = async (appsScriptGenerationInput: AppsScriptGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDraft> => {
+    const formData = new FormData();
+formData.append(`description`, appsScriptGenerationInput.description);
+if(appsScriptGenerationInput.files !== undefined) {
+ appsScriptGenerationInput.files.forEach(value => formData.append(`files`, value));
+ }
+
+  return customFetch<AppsScriptDraft>(getGenerateAppsScriptUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getGenerateAppsScriptMutationKey = () => ['generateAppsScript'] as const;
+
+export const getGenerateAppsScriptMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAppsScript>>, TError,GenerateAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateAppsScript>>, TError,GenerateAppsScriptMutationVariables, TContext> => {
+
+const mutationKey = getGenerateAppsScriptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateAppsScript>>, GenerateAppsScriptMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generateAppsScript(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateAppsScriptMutationResult = NonNullable<Awaited<ReturnType<typeof generateAppsScript>>>
+    export type GenerateAppsScriptMutationBody = BodyType<AppsScriptGenerationInput>
+    export type GenerateAppsScriptMutationError = ErrorType<ApiError>
+    export type GenerateAppsScriptMutationVariables = {data: BodyType<AppsScriptGenerationInput>}
+
+    /**
+ * @summary Generate sources for review without creating a Google project
+ */
+export const useGenerateAppsScript = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAppsScript>>, TError,GenerateAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateAppsScript>>,
+        TError,
+        GenerateAppsScriptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateAppsScriptMutationOptions(options));
+    }
+
 export const getDeployAppsScriptUrl = () => {
 
 
@@ -219,22 +301,31 @@ export const getDeployAppsScriptUrl = () => {
 }
 
 /**
- * Parses uploaded reference files, generates Apps Script code, and deploys it to the authenticated user's Google account.
- * @summary Generate and deploy an Apps Script web app
+ * Verifies the signed, unmodified source bundle and explicit approval before creating an owner-only Google project. Does not regenerate code.
+ * @summary Deploy explicitly approved generated sources
  */
-export const deployAppsScript = async (appsScriptGenerationInput: AppsScriptGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDeployment> => {
-    const formData = new FormData();
-formData.append(`description`, appsScriptGenerationInput.description);
-if(appsScriptGenerationInput.files !== undefined) {
- appsScriptGenerationInput.files.forEach(value => formData.append(`files`, value));
- }
+export const deployAppsScript = async (appsScriptApprovalInput: AppsScriptApprovalInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDeployment> => {
 
-  return customFetch<AppsScriptDeployment>(getDeployAppsScriptUrl(),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AppsScriptDeployment>(getDeployAppsScriptUrl(),
   {
     ...options,
-    method: 'POST'
-    ,
-    body: formData
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(appsScriptApprovalInput)
   }
 );}
 
@@ -272,12 +363,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type DeployAppsScriptMutationResult = NonNullable<Awaited<ReturnType<typeof deployAppsScript>>>
-    export type DeployAppsScriptMutationBody = BodyType<AppsScriptGenerationInput>
+    export type DeployAppsScriptMutationBody = BodyType<AppsScriptApprovalInput>
     export type DeployAppsScriptMutationError = ErrorType<ApiError>
-    export type DeployAppsScriptMutationVariables = {data: BodyType<AppsScriptGenerationInput>}
+    export type DeployAppsScriptMutationVariables = {data: BodyType<AppsScriptApprovalInput>}
 
     /**
- * @summary Generate and deploy an Apps Script web app
+ * @summary Deploy explicitly approved generated sources
  */
 export const useDeployAppsScript = <TError = ErrorType<ApiError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deployAppsScript>>, TError,DeployAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

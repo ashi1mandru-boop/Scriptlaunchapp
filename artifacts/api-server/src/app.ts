@@ -26,6 +26,8 @@ app.use(
   }),
 );
 app.use(cors());
+// Reviewed bundles include source text; other JSON endpoints keep the default limit.
+app.use("/api/apps-script/deploy", express.json({ limit: "2mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
