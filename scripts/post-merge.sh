@@ -1,4 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 pnpm install --frozen-lockfile
-pnpm --filter db push
+# ScriptLaunch currently has no database models or database-backed app state.
+# Add an explicit, reviewed migration step here when persistent models are added.
