@@ -1,0 +1,129 @@
+import { test as base, expect, type Request } from '@playwright/test';
+import type { AppsScriptDraft, AppsScriptConfig, AppsScriptDeployment } from '@workspace/api-client-react';
+
+export const fixedNow = new Date('2026-10-10T12:00:00.000Z');
+export const htmlSource = '<!doctype html><html><body><img id="unsafe-source-image" src="https://unsafe.invalid/image" onerror="window.__sourceExecuted=true"><script>window.__sourceExecuted=true</script><h1>Literal & <source></h1></body></html>';
+
+function makeDraft(sequence: number): AppsScriptDraft {
+  return {
+    title: `Review example ${sequence}`,
+    files: [
+      { name: 'Code', type: 'SERVER_JS', source: 'function doGet(){return HtmlService.createHtmlOutputFromFile("Index");}\n' },
+      { name: 'Index', type: 'HTML', source: htmlSource },
+      { name: 'appsscript', type: 'JSON', source: '{\n  "webapp": {"access": "MYSELF", "executeAs": "USER_ACCESSING"}\n}' },
+    ],
+    capabilities: [{ service: 'Google Sheets', description: 'Read and write spreadsheet data.' }],
+    expiresAt: new Date(fixedNow.getTime() + 30 * 60 * 1000).toISOString(),
+    reviewToken: sequence.toString(16).padStart(64, '0'),
+  };
+}
+
+const config: AppsScriptConfig = {
+  googleClientId: 'mock-client.apps.googleusercontent.com',
+  claudeReady: true,
+  maxFileCount: 5,
+  maxFileSizeBytes: 10 * 1024 * 1024,
+  allowedExtensions: ['txt', 'csv'],
+  oauthScopes: ['https://www.googleapis.com/auth/script.projects'],
+};
+
+export const mockDeployment: AppsScriptDeployment = {
+  title: 'Review example',
+  scriptId: 'mock-script',
+  deploymentId: 'mock-deployment',
+  webAppUrl: 'https://script.google.com/macros/s/mock-deployment/exec',
+  editorUrl: 'https://script.google.com/d/mock-script/edit',
+};
+
+export interface ApprovalApi {
+  generated: AppsScriptDraft[];
+  generationRequests: Request[];
+  deploymentRequests: Request[];
+  unexpectedRequests: string[];
+  deployStatuses: number[];
+  expectedDeploymentCount: number;
+}
+
+export const test = base.extend<{ api: ApprovalApi }>({
+  api: async ({ page, context, baseURL }, use) => {
+    const api: ApprovalApi = {
+      generated: [],
+      generationRequests: [],
+      deploymentRequests: [],
+      unexpectedRequests: [],
+      deployStatuses: [],
+      expectedDeploymentCount: 0,
+    };
+    await page.clock.install({ time: fixedNow });
+    // GIS is controlled at its public boundary, not by changing React state.
+    await context.addInitScript(() => {
+      let authorizations = 0;
+      Object.assign(window, {
+        google: {
+          accounts: {
+            oauth2: {
+              initTokenClient: (options: { callback: (response: { access_token: string }) => void }) => ({
+                requestAccessToken: () => {
+                  authorizations += 1;
+                  options.callback({ access_token: `mock-access-${authorizations}` });
+                },
+              }),
+            },
+          },
+        },
+      });
+    });
+    // All API and external traffic is intercepted. Unknown calls fail the test
+    // and cannot reach real generation, deployment, Google, or uploaded HTML.
+    await context.route('**/*', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.pathname.startsWith('/api/')) {
+        const key = `${request.method()} ${url.pathname}`;
+        switch (key) {
+          case 'GET /api/healthz':
+            return route.fulfill({ json: { status: 'ok' } });
+          case 'GET /api/apps-script/config':
+            return route.fulfill({ json: config });
+          case 'POST /api/apps-script/generate': {
+            api.generationRequests.push(request);
+            const draft = makeDraft(api.generated.length + 1);
+            api.generated.push(draft);
+            return route.fulfill({ json: draft });
+          }
+          case 'POST /api/apps-script/deploy': {
+            api.deploymentRequests.push(request);
+            const status = api.deployStatuses.shift() ?? 200;
+            return route.fulfill({
+              status,
+              json: status === 200 ? mockDeployment : { error: 'Google authorization failed. Reconnect and try again.' },
+            });
+          }
+          default:
+            api.unexpectedRequests.push(key);
+            return route.abort('blockedbyclient');
+        }
+      }
+      if (url.origin !== new URL(baseURL!).origin) {
+        // Fonts and development tooling need no real network access.
+        if (url.hostname === 'unsafe.invalid' || url.hostname.endsWith('google.com')) {
+          api.unexpectedRequests.push(request.url());
+        }
+        return route.abort('blockedbyclient');
+      }
+      return route.continue();
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('button-google-authorize')).toBeEnabled();
+    await page.getByTestId('button-google-authorize').click();
+    await expect(page.getByTestId('button-google-authorize')).toHaveText('Disconnect');
+    await page.getByTestId('input-project-description').fill('Build an equipment checkout tracker for our studio.');
+    await use(api);
+    // Catch late calls too, rather than inspecting only a snapshot of the log.
+    await page.waitForTimeout(100);
+    expect(api.unexpectedRequests).toEqual([]);
+    expect(api.deploymentRequests).toHaveLength(api.expectedDeploymentCount);
+  },
+});
+
+export { expect };

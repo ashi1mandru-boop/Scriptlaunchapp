@@ -7,6 +7,7 @@ ScriptLaunch generates and deploys private Google Apps Script web apps from a pr
 - `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
+- `pnpm --filter @workspace/script-launcher run test:approval` — repeatable Chromium approval-flow regressions against the managed frontend at `http://localhost:80` (start `artifacts/script-launcher: web` first). Google Identity Services and every API call are mocked; no real Google deployment or generation occurs. Uses system `chromium` on Replit; elsewhere run `pnpm --filter @workspace/script-launcher exec playwright install chromium` or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Failure traces/screenshots go to ignored `generated-artifacts/approval-tests`.
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required generator configuration: `GOOGLE_OAUTH_CLIENT_ID` — a Google OAuth web-application client ID (public configuration, not a client secret).
