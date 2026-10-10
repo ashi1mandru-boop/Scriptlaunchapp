@@ -4,11 +4,12 @@ import { execFileSync } from "node:child_process";
 
 await mkdir(".cache", { recursive: true });
 await build({
-  entryPoints: ["tests/source-review.test.ts"],
-  outfile: ".cache/source-review.test.mjs",
+  entryPoints: ["tests/source-review.test.ts", "tests/generation-pipeline.test.ts", "tests/prepare-input.test.ts", "tests/generation-response.test.ts"],
+  outdir: ".cache",
+  outExtension: { ".js": ".mjs" },
   platform: "node",
   bundle: true,
-  external: ["googleapis", "@anthropic-ai/sdk"],
+  external: ["googleapis", "@anthropic-ai/sdk", "playwright-core"],
   format: "esm",
 });
-execFileSync(process.execPath, ["--test", ".cache/source-review.test.mjs"], { stdio: "inherit" });
+execFileSync(process.execPath, ["--test", ".cache/source-review.test.mjs", ".cache/generation-pipeline.test.mjs", ".cache/prepare-input.test.mjs", ".cache/generation-response.test.mjs"], { stdio: "inherit" });

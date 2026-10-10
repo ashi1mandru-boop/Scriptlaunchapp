@@ -134,6 +134,12 @@ components:
     AppsScriptConfig:
       type: object
       properties:
+        maxDescriptionCharacters:
+          type: integer
+          minimum: 10
+        inputTokenBudget:
+          type: integer
+          minimum: 1
         googleClientId:
           type: ["string", "null"]
         claudeReady:
@@ -163,7 +169,7 @@ components:
         description:
           type: string
           minLength: 10
-          maxLength: 12000
+          maxLength: 200000
         files:
           type: array
           maxItems: 5
@@ -207,7 +213,46 @@ components:
         source:
           type: string
           minLength: 1
-          maxLength: 150000
+          maxLength: 1000000
+    AppsScriptInputProcessing:
+      type: object
+      required: [originalCharacters, originalReferenceCharacters, condensed, inputTokenUpperBound, inputTokenBudget, countMethod, preparedDescription]
+      properties:
+        originalCharacters:
+          type: integer
+          minimum: 0
+        originalReferenceCharacters:
+          type: integer
+          minimum: 0
+        condensed:
+          type: boolean
+        inputTokenUpperBound:
+          type: integer
+          minimum: 0
+        inputTokenBudget:
+          type: integer
+          minimum: 1
+        countMethod:
+          type: string
+          enum: [conservative-utf8]
+        preparedDescription:
+          type: string
+          maxLength: 200000
+    AppsScriptHelpGuide:
+      type: object
+      required: [stepCount, screenshotCount, previewOnly]
+      properties:
+        stepCount:
+          type: integer
+          minimum: 3
+          maximum: 6
+        screenshotCount:
+          type: integer
+          minimum: 3
+          maximum: 6
+        previewOnly:
+          type: boolean
+          enum: [true]
     AppsScriptCapability:
       type: object
       required: [service, description]
@@ -222,6 +267,10 @@ components:
       properties:
         preparation:
           $ref: "#/components/schemas/AppsScriptPreparation"
+        inputProcessing:
+          $ref: "#/components/schemas/AppsScriptInputProcessing"
+        helpGuide:
+          $ref: "#/components/schemas/AppsScriptHelpGuide"
         title:
           type: string
           minLength: 1
@@ -242,6 +291,15 @@ components:
         reviewToken:
           type: string
           pattern: "^[a-f0-9]{64}$"
+    AppsScriptApprovalInput:
+      type: object
+      required: [approved, draft]
+      properties:
+        approved:
+          type: boolean
+          enum: [true]
+        draft:
+          $ref: "#/components/schemas/AppsScriptDraft"
     AppsScriptPreparation:
       type: object
       required: [brief, originalEstimatedTokens, preparedEstimatedTokens, preparedBytes, byteBudget, outputTokensPerResponse]
@@ -265,15 +323,6 @@ components:
         outputTokensPerResponse:
           type: integer
           enum: [8192]
-    AppsScriptApprovalInput:
-      type: object
-      required: [approved, draft]
-      properties:
-        approved:
-          type: boolean
-          enum: [true]
-        draft:
-          $ref: "#/components/schemas/AppsScriptDraft"
     ApiError:
       type: object
       properties:

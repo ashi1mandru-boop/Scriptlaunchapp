@@ -1,0 +1,201 @@
+import { execFileSync } from "node:child_process";
+import { chromium, type Page } from "playwright-core";
+import pLimit from "p-limit";
+import { renderHelpGuide, type HelpGuideStep } from "./help-template";
+import type { GeneratedApp } from "./generate";
+
+export interface CaptureStep {
+  title: string;
+  instruction: string;
+  targetSelector: string;
+  revealSelector?: string | null;
+  previewActions?: { kind: "click" | "fill"; selector: string; value?: string }[];
+}
+
+const captureLimit = pLimit(1);
+const PREVIEW_URL = "https://scriptlaunch-preview.invalid/app";
+const PREVIEW_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'";
+const SELECTOR = /^#[A-Za-z][A-Za-z0-9_-]{0,80}$/;
+const MAX_IMAGE_BYTES = 60000;
+
+export function validateCaptureSteps(value: unknown): CaptureStep[] {
+  if (!Array.isArray(value) || value.length < 2 || value.length > 5) throw new Error("The generated app is missing its app-specific help steps.");
+  return value.map((entry) => {
+    if (!entry || typeof entry !== "object") throw new Error("Invalid generated help step.");
+    const item = entry as Record<string, unknown>;
+    if (typeof item.title !== "string" || !item.title.trim() || item.title.length > 120 ||
+        typeof item.instruction !== "string" || !item.instruction.trim() || item.instruction.length > 1500 ||
+        typeof item.targetSelector !== "string" || !SELECTOR.test(item.targetSelector) ||
+        (item.revealSelector != null && (typeof item.revealSelector !== "string" || !SELECTOR.test(item.revealSelector)))) {
+      throw new Error("The generated help instructions or screenshot targets are invalid.");
+    }
+    if (item.previewActions != null && (!Array.isArray(item.previewActions) || item.previewActions.length > 6)) {
+      throw new Error("The screenshot preparation contains too many actions.");
+    }
+    const previewActions = ((item.previewActions ?? []) as unknown[]).map((action): NonNullable<CaptureStep["previewActions"]>[number] => {
+      if (!action || typeof action !== "object") throw new Error("Invalid screenshot preparation action.");
+      const a = action as Record<string, unknown>;
+      if ((a.kind !== "click" && a.kind !== "fill") || typeof a.selector !== "string" || !SELECTOR.test(a.selector) ||
+          (a.kind === "fill" && (typeof a.value !== "string" || a.value.length > 120))) {
+        throw new Error("Invalid screenshot preparation action.");
+      }
+      return { kind: a.kind, selector: a.selector, value: a.value as string | undefined };
+    });
+    return {
+      title: item.title, instruction: item.instruction, targetSelector: item.targetSelector,
+      revealSelector: item.revealSelector as string | null | undefined,
+      previewActions,
+    };
+  });
+}
+
+function escapeText(text: string) {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+}
+
+export function authenticationInstructions(capabilities: { service: string; description: string }[]) {
+  const services = capabilities.map((c) => c.service).join(", ");
+  return `Open the deployed link and sign in directly on Google's page with the account that owns this private app. Other accounts cannot use it by default. ${
+    services ? `This app may use ${services}. Google may ask for additional permissions on first use; review them and continue only if you trust the requested access.` :
+    "No Google service usage was detected in the generated code. Google sign-in may still be required to open the private deployment; service detection is not a security audit."
+  } Never type your Google password or OAuth token into this app. If access is denied, check the signed-in account; if permission is denied, contact the owner rather than widening access.`;
+}
+
+function authenticationPreview(title: string, instruction: string) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#f3f5ef;font:17px/1.7 system-ui;color:#244237;padding:38px}
+article{max-width:700px;margin:auto;padding:32px;border:1px solid #cddbd0;border-radius:18px;background:white}
+h1{font-size:27px;line-height:1.3}p{margin:16px 0}small{color:#607569}b{color:#245c4b}
+</style></head><body><article><small>${escapeText(title)} · First-time setup</small>
+<h1>Google account and permissions</h1><p>${escapeText(instruction)}</p>
+<p><b>Private by default. Runs as the accessing user.</b></p>
+<small>Authorization checklist—not a Google sign-in screen. Complete sign-in on Google's own page.</small></article></body></html>`;
+}
+
+async function screenshot(page: Page) {
+  for (const quality of [65, 45, 25]) {
+    const image = await page.screenshot({ type: "jpeg", quality, timeout: 5000, animations: "disabled" });
+    if (image.byteLength <= MAX_IMAGE_BYTES) return `data:image/jpeg;base64,${image.toString("base64")}`;
+  }
+  throw new Error("A help screenshot exceeded the image budget. Please use a simpler app interface.");
+}
+
+export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], capabilities: { service: string; description: string }[]) {
+  return captureLimit(async (): Promise<GeneratedApp> => {
+    const index = app.files.find((file) => file.name === "Index" && file.type === "HTML");
+    if (!index) throw new Error("The app has no Index interface to screenshot.");
+    let executablePath: string;
+    try { executablePath = execFileSync("which", ["chromium"], { encoding: "utf8", timeout: 5000 }).trim(); }
+    catch { throw new Error("Screenshot capture is unavailable: install the Chromium system dependency before generating apps."); }
+    const browser = await chromium.launch({
+      executablePath,
+      headless: true,
+      chromiumSandbox: true,
+      timeout: 20000,
+      args: ["--disable-dev-shm-usage"],
+    });
+    let timedOut = false;
+    const deadline = setTimeout(() => { timedOut = true; void browser.close(); }, 60000);
+    deadline.unref();
+    try {
+      const context = await browser.newContext({
+        viewport: { width: 900, height: 640 }, deviceScaleFactor: 1,
+        serviceWorkers: "block", acceptDownloads: false,
+      });
+      let previewHtml = "";
+      await context.route("**/*", (route) => {
+        const request = route.request();
+        // Only the synthetic main document is served. No generated code can
+        // contact Google, localhost, metadata services, CDNs, or other hosts.
+        if (request.url() === PREVIEW_URL && request.isNavigationRequest() && request.frame() === page.mainFrame() && request.method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "text/html", headers: { "Content-Security-Policy": PREVIEW_CSP }, body: previewHtml });
+        }
+        return route.abort("blockedbyclient");
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(2500);
+      page.on("dialog", (dialog) => { void dialog.dismiss(); });
+      context.on("page", (popup) => { if (popup !== page) void popup.close(); });
+      await page.addInitScript(() => {
+        // Never execute server functions or fabricate their results in previews.
+        const bridge = (failure?: (error: { message: string }) => void): object => new Proxy({}, {
+          get: (_target, name) => {
+            if (name === "then") return undefined;
+            if (name === "withFailureHandler") return (handler: typeof failure) => bridge(handler);
+            if (name === "withSuccessHandler" || name === "withUserObject") return () => bridge(failure);
+            return () => {
+              if (failure) queueMicrotask(() => failure({ message: "Live Google data is unavailable in this safe screenshot preview." }));
+            };
+          },
+        });
+        Object.defineProperty(globalThis, "google", { value: { script: { run: bridge() } }, writable: false });
+      });
+      const instruction = authenticationInstructions(capabilities);
+      previewHtml = authenticationPreview(app.title, instruction);
+      await page.goto(PREVIEW_URL, { waitUntil: "load", timeout: 5000 });
+      const guide: HelpGuideStep[] = [{
+        title: "Sign in and review permissions",
+        instruction,
+        imageDataUrl: await screenshot(page),
+        imageAlt: "Google account and permissions checklist for this app",
+        caption: "Screenshot of the authorization checklist. This is not Google's sign-in or consent screen.",
+      }];
+      for (const step of steps) {
+        previewHtml = index.source;
+        // Every screenshot starts from the same blank browser-local state.
+        await page.evaluate(() => {
+          const storage = globalThis as unknown as { localStorage: { clear(): void }; sessionStorage: { clear(): void } };
+          storage.localStorage.clear(); storage.sessionStorage.clear();
+        });
+        await page.goto(PREVIEW_URL, { waitUntil: "load", timeout: 5000 });
+        if (step.revealSelector) {
+          const reveal = page.locator(step.revealSelector);
+          if (await reveal.count() !== 1 || !await reveal.isVisible()) throw new Error(`Help navigation target ${step.revealSelector} is unavailable.`);
+          await reveal.click({ timeout: 2500, noWaitAfter: true });
+        }
+        for (const action of step.previewActions ?? []) {
+          const control = page.locator(action.selector);
+          if (await control.count() !== 1 || !await control.isVisible()) throw new Error(`Screenshot preparation control ${action.selector} is missing or hidden.`);
+          if (action.kind === "fill") {
+            const safeInput = await control.evaluate((element) => {
+              const input = element as unknown as { tagName: string; type?: string; name?: string; id?: string };
+              return ["INPUT", "TEXTAREA"].includes(input.tagName) &&
+                !["password", "file", "hidden"].includes(input.type ?? "") &&
+                !/password|credential|token|secret/i.test(`${input.name ?? ""} ${input.id ?? ""}`);
+            });
+            if (!safeInput) throw new Error("Screenshot examples cannot fill credential or file inputs.");
+            await control.fill(action.value!);
+          } else await control.click({ timeout: 2500, noWaitAfter: true });
+        }
+        const target = page.locator(step.targetSelector);
+        if (await target.count() !== 1 || !await target.isVisible()) {
+          throw new Error(`Could not capture the help step "${step.title}": its app control is missing or hidden.`);
+        }
+        await target.scrollIntoViewIfNeeded();
+        await target.evaluate((element) => { (element as unknown as { style: { outline: string } }).style.outline = "3px solid #df785b"; });
+        guide.push({
+          title: step.title, instruction: step.instruction,
+          imageDataUrl: await screenshot(page),
+          imageAlt: `${app.title}: ${step.title}`,
+          caption: "Actual app interface in an isolated preview. The highlighted control is used in this step; example inputs are temporary and live Google data is not loaded.",
+        });
+      }
+      const banner = renderHelpGuide(app.title, guide);
+      const source = /<body\b[^>]*>/i.test(index.source) ?
+        index.source.replace(/<body\b[^>]*>/i, (body) => `${body}\n${banner}`) :
+        `${banner}\n${index.source}`;
+      if (source.length > 1000000) throw new Error("The app and its screenshot guide exceeded the source-bundle budget.");
+      return {
+        ...app,
+        files: app.files.map((file) => file === index ? { ...file, source } : file),
+        helpGuide: { stepCount: guide.length, screenshotCount: guide.length, previewOnly: true },
+      };
+    } catch (error) {
+      throw new Error(timedOut ? "Help screenshot capture timed out. Try a simpler app interface." :
+        `Help screenshot capture failed: ${error instanceof Error ? error.message : "browser error"}`);
+    } finally {
+      clearTimeout(deadline);
+      await browser.close();
+    }
+  });
+}

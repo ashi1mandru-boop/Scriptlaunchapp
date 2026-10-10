@@ -9,7 +9,7 @@
 export interface AppsScriptGenerationInput {
   /**
      * @minLength 10
-     * @maxLength 12000
+     * @maxLength 200000
      */
   description: string;
   /** @maxItems 5 */

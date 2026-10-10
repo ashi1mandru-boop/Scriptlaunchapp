@@ -10,6 +10,10 @@ export interface HealthStatus {
 }
 
 export interface AppsScriptConfig {
+  /** @minimum 10 */
+  maxDescriptionCharacters?: number;
+  /** @minimum 1 */
+  inputTokenBudget?: number;
   /** @nullable */
   googleClientId: string | null;
   claudeReady: boolean;
@@ -22,7 +26,7 @@ export interface AppsScriptConfig {
 export interface AppsScriptGenerationInput {
   /**
      * @minLength 10
-     * @maxLength 12000
+     * @maxLength 200000
      */
   description: string;
   /** @maxItems 5 */
@@ -55,9 +59,45 @@ export interface AppsScriptSource {
   type: AppsScriptSourceType;
   /**
      * @minLength 1
-     * @maxLength 150000
+     * @maxLength 1000000
      */
   source: string;
+}
+
+export type AppsScriptInputProcessingCountMethod = typeof AppsScriptInputProcessingCountMethod[keyof typeof AppsScriptInputProcessingCountMethod];
+
+
+export const AppsScriptInputProcessingCountMethod = {
+  'conservative-utf8': 'conservative-utf8',
+} as const;
+
+export interface AppsScriptInputProcessing {
+  /** @minimum 0 */
+  originalCharacters: number;
+  /** @minimum 0 */
+  originalReferenceCharacters: number;
+  condensed: boolean;
+  /** @minimum 0 */
+  inputTokenUpperBound: number;
+  /** @minimum 1 */
+  inputTokenBudget: number;
+  countMethod: AppsScriptInputProcessingCountMethod;
+  /** @maxLength 200000 */
+  preparedDescription: string;
+}
+
+export interface AppsScriptHelpGuide {
+  /**
+     * @minimum 3
+     * @maximum 6
+     */
+  stepCount: number;
+  /**
+     * @minimum 3
+     * @maximum 6
+     */
+  screenshotCount: number;
+  previewOnly: true;
 }
 
 export interface AppsScriptCapability {
@@ -97,6 +137,8 @@ export interface AppsScriptPreparation {
 
 export interface AppsScriptDraft {
   preparation?: AppsScriptPreparation;
+  inputProcessing?: AppsScriptInputProcessing;
+  helpGuide?: AppsScriptHelpGuide;
   /**
      * @minLength 1
      * @maxLength 80

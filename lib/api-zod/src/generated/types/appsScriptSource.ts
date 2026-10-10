@@ -16,7 +16,7 @@ export interface AppsScriptSource {
   type: AppsScriptSourceType;
   /**
      * @minLength 1
-     * @maxLength 150000
+     * @maxLength 1000000
      */
   source: string;
 }

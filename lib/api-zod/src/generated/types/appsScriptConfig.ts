@@ -7,6 +7,10 @@
  */
 
 export interface AppsScriptConfig {
+  /** @minimum 10 */
+  maxDescriptionCharacters?: number;
+  /** @minimum 1 */
+  inputTokenBudget?: number;
   /** @nullable */
   googleClientId: string | null;
   claudeReady: boolean;

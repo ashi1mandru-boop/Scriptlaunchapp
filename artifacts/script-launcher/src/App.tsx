@@ -329,22 +329,22 @@ function Home() {
                   value={description}
                   onChange={(event) => { discardDraft(); setDescription(event.target.value); }}
                   disabled={busy}
-                  maxLength={12000}
+                  maxLength={config?.maxDescriptionCharacters ?? 200000}
                   rows={5}
                   placeholder="For example: Build a simple equipment checkout tool for our studio. Let the team reserve gear by date, see what's available, and send a confirmation email."
                   className="w-full resize-y rounded-xl border border-[#dcd8ce] bg-[#fffdf8] px-4 py-3.5 text-[14px] leading-6 text-[#244237] outline-none transition placeholder:text-[#a4aaa3] focus:border-[#4a8a70] focus:ring-4 focus:ring-[#4a8a70]/10"
                 />
                 <div className="mt-2 flex items-center justify-between gap-4 text-[11px]">
                   <span className={description.trim().length > 0 && description.trim().length < 10 ? 'text-[#bc624d]' : 'text-[#8b9990]'}>
-                    {description.trim().length < 10 ? 'Add at least 10 characters to continue.' : 'Good briefs include who it is for and what it should do.'}
+                    {description.trim().length < 10 ? 'Add at least 10 characters to continue.' : 'Long briefs are condensed to fit the model budget. Review the requirements used before approving.'}
                   </span>
-                  <span className="shrink-0 font-mono text-[#a0a89f]">{description.length.toLocaleString()} / 12,000</span>
+                  <span className="shrink-0 font-mono text-[#a0a89f]">{description.length.toLocaleString()} / {(config?.maxDescriptionCharacters ?? 200000).toLocaleString()}</span>
                 </div>
                 <p data-testid="input-token-estimate" className="mt-2 text-[11px] leading-5 text-[#62766c]">
-                  Description: ~{Math.ceil(new TextEncoder().encode(description).length / 3).toLocaleString()} estimated tokens (files not included).
-                  We automatically prepare a concise brief within 6,000 UTF-8 bytes before coding. Code has a separate 8,192-token limit per response; large apps may need continuation.
+                  Description UTF-8 safety bound: {new TextEncoder().encode(description).length.toLocaleString()} tokens before condensation (files and prompt overhead not included; not an exact token count).
+                  {' '}Code has a separate 8,192-token limit per response and bounded continuation for larger apps.
                 </p>
-                <p className="mt-1 text-[10px] leading-4 text-[#8b9990]">Preparation adds an AI step and may use additional credits. Estimates vary by language; you can inspect the prepared brief before deployment.</p>
+                <p className="mt-1 text-[10px] leading-4 text-[#8b9990]">Condensation and screenshot preparation may use additional AI credits. Inspect the prepared requirements and sources before deployment.</p>
               </div>
 
               <div>
@@ -470,9 +470,10 @@ function Home() {
                 disabled={!canGenerate}
                 className="group flex h-[50px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#df785b] px-5 text-[13px] font-bold text-[#fffaf4] shadow-[0_6px_16px_-8px_rgba(178,87,63,.65)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#cd674d] hover:shadow-[0_10px_20px_-10px_rgba(178,87,63,.7)] active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#d5d0c5] disabled:text-[#f8f5ed] disabled:shadow-none"
               >
-                {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />Preparing brief & code<span className="ml-1 font-mono text-[10px] font-normal opacity-75">not deployed</span></> : <>Generate for review <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
+                {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />Preparing app & screenshot guide</> : <>Generate for review <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
               </button>}
               <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#929c93]"><LockKeyhole size={11} /> Tokens and sources stay in memory only. Reloading discards this draft.</p>
+              <p className="mt-2 text-center text-[10px] leading-5 text-[#738a78]">Every generated app includes its own step-by-step help banner, real preview screenshots, and Google authorization guidance. Large briefs can take a few minutes.</p>
             </div>
           </form>
 

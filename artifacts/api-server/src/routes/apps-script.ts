@@ -7,9 +7,10 @@ import { parseReferenceFiles } from "../lib/apps-script/parse-files";
 import { generateApp } from "../lib/apps-script/generate";
 import { validateGoogleAccess, deployGeneratedApp } from "../lib/apps-script/deploy";
 import { createReviewDraft, validateReviewDraft, consumeReviewDraft } from "../lib/apps-script/review";
+import { MAX_DESCRIPTION_CHARACTERS, GENERATION_INPUT_BUDGET } from "../lib/apps-script/prepare-input";
 
 const router: IRouter = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILE_COUNT, fields: 1, fieldSize: 16000 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILE_COUNT, fields: 1, fieldSize: 1000000 } });
 const active = new Set<string>();
 const usage = new Map<string, { count: number; until: number }>();
 
@@ -19,6 +20,7 @@ router.get("/apps-script/config", (_req, res) => {
     claudeReady: Boolean(process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY && process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL),
     maxFileCount: MAX_FILE_COUNT, maxFileSizeBytes: MAX_FILE_SIZE,
     allowedExtensions: ALLOWED_EXTENSIONS, oauthScopes: OAUTH_SCOPES,
+    maxDescriptionCharacters: MAX_DESCRIPTION_CHARACTERS, inputTokenBudget: GENERATION_INPUT_BUDGET,
   }));
 });
 
@@ -34,7 +36,7 @@ router.post("/apps-script/generate", (req, res, next) => {
 }, async (req, res): Promise<void> => {
   const description = req.body?.description;
   const input = GenerateAppsScriptBody.safeParse({ description: typeof description === "string" ? description.trim() : description });
-  if (!input.success) { res.status(400).json({ error: "Describe your project in 10–12,000 characters." }); return; }
+  if (!input.success) { res.status(400).json({ error: `Describe your project in 10–${MAX_DESCRIPTION_CHARACTERS.toLocaleString()} characters. Long briefs are condensed automatically before generation.` }); return; }
   const accessToken = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
   if (!accessToken) { res.status(401).json({ error: "Connect your Google account before generating." }); return; }
   if (!process.env.GOOGLE_OAUTH_CLIENT_ID || !process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY || !process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL) {

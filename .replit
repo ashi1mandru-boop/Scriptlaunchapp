@@ -23,3 +23,7 @@ timeoutMs = 20000
 
 [userenv.shared]
 GOOGLE_OAUTH_CLIENT_ID = "88767141948-8n8g7e59t90oj9245gifjq4ir9sdlhg7.apps.googleusercontent.com"
+
+[nix]
+channel = "stable-25_05"
+packages = ["chromium"]

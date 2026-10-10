@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
-import { estimateInputTokens, formatGenerationInput, prepareGenerationInput, PREPARED_INPUT_BYTE_BUDGET } from "../src/lib/apps-script/prepare-input";
+import { estimateInputTokens, formatGenerationInput, prepareCompactInput as prepareGenerationInput, PREPARED_INPUT_BYTE_BUDGET } from "../src/lib/apps-script/prepare-compact-input";
 
 function response(value: unknown, stop_reason: Message["stop_reason"] = "end_turn") {
   return { content: [{ type: "text" as const, text: JSON.stringify(value), citations: null }], stop_reason };

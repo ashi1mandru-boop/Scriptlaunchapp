@@ -19,6 +19,20 @@ function signature(owner: string, draft: Omit<ReviewDraft, "reviewToken">) {
     title: draft.title,
     files: draft.files.map(({ name, type, source }) => ({ name, type, source })),
     capabilities: draft.capabilities.map(({ service, description }) => ({ service, description })),
+    inputProcessing: draft.inputProcessing && {
+      originalCharacters: draft.inputProcessing.originalCharacters,
+      originalReferenceCharacters: draft.inputProcessing.originalReferenceCharacters,
+      condensed: draft.inputProcessing.condensed,
+      inputTokenUpperBound: draft.inputProcessing.inputTokenUpperBound,
+      inputTokenBudget: draft.inputProcessing.inputTokenBudget,
+      countMethod: draft.inputProcessing.countMethod,
+      preparedDescription: draft.inputProcessing.preparedDescription,
+    },
+    helpGuide: draft.helpGuide && {
+      stepCount: draft.helpGuide.stepCount,
+      screenshotCount: draft.helpGuide.screenshotCount,
+      previewOnly: draft.helpGuide.previewOnly,
+    },
     expiresAt: draft.expiresAt,
     preparation: draft.preparation,
   })).digest("hex");

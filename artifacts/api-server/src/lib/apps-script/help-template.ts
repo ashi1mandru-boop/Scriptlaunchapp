@@ -1,0 +1,151 @@
+export interface HelpGuideStep {
+  title: string;
+  instruction: string;
+  imageDataUrl: string;
+  imageAlt: string;
+  caption?: string;
+}
+
+const MAX_STEPS = 12;
+const MAX_IMAGE_CHARS = 1_500_000;
+const IMAGE_RE = /^data:image\/(?:jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+}
+
+function safeJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function clip(value: unknown, max: number): string {
+  return typeof value === "string" ? value.slice(0, max) : "";
+}
+
+const CSS = `
+:host{all:initial;display:block;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#1f2a37;margin:0 0 12px}
+*{box-sizing:border-box}
+.banner{background:#f1f6f4;border:1px solid #b9d3cb;border-left:5px solid #1f6f5c;border-radius:10px;overflow:hidden}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 14px}
+.bar h2{margin:0;font-size:15px;font-weight:700;color:#14463a}
+.bar p{margin:2px 0 0;font-size:13px;color:#4a5b57}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid #1f6f5c;padding:7px 14px;min-height:40px;background:#fff;color:#14463a}
+button.primary{background:#1f6f5c;color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible{outline:3px solid #e0a526;outline-offset:2px}
+.panel{padding:0 14px 14px;border-top:1px solid #cfe1da;background:#fff}
+.panel[hidden]{display:none}
+ol.dots{display:flex;gap:6px;list-style:none;padding:0;margin:14px 0 6px;flex-wrap:wrap}
+ol.dots li{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;border:2px solid #b9d3cb;color:#4a5b57;background:#fff}
+ol.dots li.done{background:#d5e9e2}
+ol.dots li.cur{background:#1f6f5c;border-color:#1f6f5c;color:#fff;font-weight:700}
+.status{font-size:13px;color:#4a5b57;margin:0 0 8px}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;align-items:start}
+.step h3{margin:0 0 6px;font-size:18px;color:#14463a}
+.step h3:focus{outline:none}
+.txt{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+figure{margin:0}
+img{display:block;width:100%;height:auto;border:1px solid #cfd8d5;border-radius:8px;background:#eef2f1}
+figcaption{font-size:13px;color:#4a5b57;margin-top:4px}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.note{font-size:12px;color:#5b6a66;margin:12px 0 0}
+.done-box{padding:14px 0}
+@media(max-width:640px){.step{grid-template-columns:1fr}.nav button,.bar button{flex:1 1 auto}}
+@media(prefers-reduced-motion:no-preference){.panel{animation:f .15s ease-out}@keyframes f{from{opacity:0}to{opacity:1}}}
+`;
+
+const SCRIPT = `(function(){
+var data=JSON.parse(document.getElementById("sl-help-data").textContent);
+if(!window.customElements||customElements.get("sl-help-guide"))return;
+var D=data.steps,T=data.title;
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function Guide(){return Reflect.construct(HTMLElement,[],Guide)}
+Guide.prototype=Object.create(HTMLElement.prototype);
+Guide.prototype.constructor=Guide;
+Object.setPrototypeOf(Guide,HTMLElement);
+Guide.prototype.connectedCallback=function(){
+if(this._r)return;this._r=1;
+var root=this.attachShadow({mode:"open"}),self=this,i=0,open=false,fin=false;
+var st=document.createElement("style");st.textContent=data.css;root.appendChild(st);
+var wrap=el("section","banner");wrap.setAttribute("aria-label","Help guide");
+var bar=el("div","bar"),hd=el("div");
+hd.appendChild(el("h2","","Help guide: "+T));
+hd.appendChild(el("p","","A short walkthrough for first-time use and Google authorization."));
+var tog=el("button","primary","Show help");tog.type="button";
+tog.setAttribute("aria-expanded","false");tog.setAttribute("aria-controls","panel");
+bar.appendChild(hd);bar.appendChild(tog);
+var panel=el("div","panel");panel.id="panel";panel.hidden=true;
+wrap.appendChild(bar);wrap.appendChild(panel);root.appendChild(wrap);
+function render(focus){
+panel.textContent="";
+if(!D.length){panel.appendChild(el("p","txt","No help steps are available."));return}
+var dots=el("ol","dots");dots.setAttribute("aria-label","Progress");
+D.forEach(function(s,n){var li=el("li",fin||n<i?"done":n===i?"cur":"",String(n+1));
+if(n===i&&!fin)li.setAttribute("aria-current","step");dots.appendChild(li)});
+panel.appendChild(dots);
+var live=el("p","status",fin?"Guide complete":"Step "+(i+1)+" of "+D.length);
+live.setAttribute("role","status");panel.appendChild(live);
+var h,nav=el("div","nav");
+if(fin){
+var box=el("div","done-box");h=el("h3","","You have finished the guide");h.tabIndex=-1;
+box.appendChild(h);box.appendChild(el("p","txt","You can reopen this help any time from the banner."));
+panel.appendChild(box);
+var rs=el("button","","Restart guide");rs.type="button";rs.onclick=function(){i=0;fin=false;render(1)};
+var cl=el("button","primary","Close help");cl.type="button";cl.onclick=function(){setOpen(false,1)};
+nav.appendChild(rs);nav.appendChild(cl);
+}else{
+var s=D[i],g=el("div","step"),tx=el("div"),fg=el("figure");
+h=el("h3","",s.title);h.tabIndex=-1;tx.appendChild(h);tx.appendChild(el("p","txt",s.instruction));
+var im=document.createElement("img");im.alt=s.imageAlt;im.src=s.imageDataUrl;fg.appendChild(im);
+if(s.caption)fg.appendChild(el("figcaption","",s.caption));
+g.appendChild(tx);g.appendChild(fg);panel.appendChild(g);
+var b=el("button","","Back");b.type="button";b.disabled=i===0;b.onclick=function(){i--;render(1)};
+var last=i===D.length-1,nx=el("button","primary",last?"Finish":"Next");nx.type="button";
+nx.onclick=function(){if(last)fin=true;else i++;render(1)};
+nav.appendChild(b);nav.appendChild(nx);
+}
+panel.appendChild(nav);
+panel.appendChild(el("p","note","Screenshots are safe local preview captures and show no live Google data. This guide never starts sign-in or runs app actions; you choose when to authorize."));
+if(focus&&h)h.focus();
+}
+function setOpen(v,f){open=v;panel.hidden=!v;tog.textContent=v?"Hide help":(fin?"Reopen help":"Show help");
+tog.setAttribute("aria-expanded",String(v));if(v)render(0);if(!v&&f)tog.focus()}
+tog.onclick=function(){setOpen(!open,0)};
+root.addEventListener("keydown",function(e){
+if(e.key==="Escape"&&open){setOpen(false,1);return}
+if(!open||fin)return;
+var t=e.target;if(t&&t.tagName==="BUTTON"&&e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
+if(e.key==="ArrowRight"&&i<D.length-1){i++;render(1)}
+else if(e.key==="ArrowLeft"&&i>0){i--;render(1)}
+});
+};
+customElements.define("sl-help-guide",Guide);
+})();`;
+
+export function renderHelpGuide(appTitle: string, steps: HelpGuideStep[]): string {
+  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS ||
+      steps.some((s) => !s || typeof s.imageDataUrl !== "string" || s.imageDataUrl.length > MAX_IMAGE_CHARS || !IMAGE_RE.test(s.imageDataUrl))) {
+    throw new Error("Every help step must have a valid captured screenshot.");
+  }
+  const clean = (Array.isArray(steps) ? steps : [])
+    .slice(0, MAX_STEPS)
+    .filter((s) => s && typeof s.imageDataUrl === "string" && s.imageDataUrl.length <= MAX_IMAGE_CHARS && IMAGE_RE.test(s.imageDataUrl))
+    .map((s) => ({
+      title: clip(s.title, 120),
+      instruction: clip(s.instruction, 1500),
+      imageDataUrl: s.imageDataUrl,
+      imageAlt: clip(s.imageAlt, 300),
+      ...(s.caption ? { caption: clip(s.caption, 300) } : {}),
+    }));
+  const title = clip(appTitle, 80);
+  const payload = safeJson({ title, steps: clean, css: CSS });
+  return `<sl-help-guide data-app="${escapeHtml(title)}"></sl-help-guide>
+<script type="application/json" id="sl-help-data">${payload}</script>
+<script>${SCRIPT.replace(/<\/script/gi, "<\\/script")}</script>
+`;
+}

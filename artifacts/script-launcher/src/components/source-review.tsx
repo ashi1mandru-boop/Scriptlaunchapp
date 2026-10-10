@@ -33,6 +33,26 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
         By default the web app runs as, and is accessible only to, you (owner-only, executing as the accessing user).
       </p>
 
+      {draft.inputProcessing && (
+        <details data-testid="input-processing-review" className="mt-4 rounded-lg border border-[#e1ddd2] bg-[#f8f6ef] p-3.5">
+          <summary className="cursor-pointer text-[12px] font-semibold text-[#385246]">
+            {draft.inputProcessing.condensed ? 'Long brief condensed — review the requirements used' : 'View the requirements used for generation'}
+          </summary>
+          <p className="mt-2 text-[11px] leading-5 text-[#62766c]">
+            Original brief: {draft.inputProcessing.originalCharacters.toLocaleString()} characters.
+            {' '}Conservative input-token bound: {draft.inputProcessing.inputTokenUpperBound.toLocaleString()} / {draft.inputProcessing.inputTokenBudget.toLocaleString()}.
+            {' '}This is a UTF-8-based safety bound, not an exact token count. Condensation can change wording; check that every important requirement is retained before approving.
+          </p>
+          <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-5 text-[#334e42]">{draft.inputProcessing.preparedDescription}</pre>
+        </details>
+      )}
+      {draft.helpGuide && (
+        <div data-testid="help-guide-summary" className="mt-3 rounded-lg bg-[#edf3ed] p-3 text-[11px] leading-5 text-[#385246]">
+          Included in this app: {draft.helpGuide.stepCount}-step help banner with {draft.helpGuide.screenshotCount} real screenshots and Google authorization instructions.
+          {' '}Images were captured in an isolated local preview, without live Google data or account credentials. They are embedded in the reviewed source bundle, not uploaded publicly.
+        </div>
+      )}
+
       <div className={`mt-3 flex items-start gap-2 text-[11px] leading-5 ${expired ? 'text-[#b95545]' : 'text-[#7b897e]'}`} role={expired ? 'alert' : undefined}>
         <Clock size={13} className="mt-1 shrink-0" />
         <span>{expired ? `This draft expired at ${formatExpiry(draft.expiresAt)}. Discard it and generate a new one.` : `Expires ${formatExpiry(draft.expiresAt)}. After that it cannot be deployed. Reloading or discarding clears the sources.`}</span>
