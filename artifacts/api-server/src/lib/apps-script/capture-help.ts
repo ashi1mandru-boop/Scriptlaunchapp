@@ -18,6 +18,26 @@ const PREVIEW_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src '
 const SELECTOR = /^#[A-Za-z][A-Za-z0-9_-]{0,80}$/;
 const MAX_IMAGE_BYTES = 60000;
 
+// Only guide/control mismatches are recoverable. Browser infrastructure,
+// privacy-policy failures and bundle limits must never be silently bypassed.
+export class CapturePlanError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CapturePlanError";
+  }
+}
+
+async function visibleControl(page: Page, selector: string, purpose: string) {
+  const control = page.locator(selector);
+  try {
+    await control.waitFor({ state: "visible", timeout: 2500 });
+    if (await control.count() !== 1) throw new Error("Selector is not unique");
+  } catch {
+    throw new CapturePlanError(`${purpose} ${selector} is missing, hidden, or not unique.`);
+  }
+  return control;
+}
+
 export function validateCaptureSteps(value: unknown): CaptureStep[] {
   if (!Array.isArray(value) || value.length < 2 || value.length > 5) throw new Error("The generated app is missing its app-specific help steps.");
   return value.map((entry) => {
@@ -113,6 +133,8 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
         return route.abort("blockedbyclient");
       });
       const page = await context.newPage();
+      const scriptErrors: Error[] = [];
+      page.on("pageerror", (error) => { scriptErrors.push(error); });
       page.setDefaultTimeout(2500);
       page.on("dialog", (dialog) => { void dialog.dismiss(); });
       context.on("page", (popup) => { if (popup !== page) void popup.close(); });
@@ -142,20 +164,21 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
       }];
       for (const step of steps) {
         previewHtml = index.source;
+        scriptErrors.length = 0;
         // Every screenshot starts from the same blank browser-local state.
         await page.evaluate(() => {
           const storage = globalThis as unknown as { localStorage: { clear(): void }; sessionStorage: { clear(): void } };
           storage.localStorage.clear(); storage.sessionStorage.clear();
         });
         await page.goto(PREVIEW_URL, { waitUntil: "load", timeout: 5000 });
+        if (scriptErrors.length) throw new Error("The generated interface has a browser script error. Generate again; no app was deployed.");
         if (step.revealSelector) {
-          const reveal = page.locator(step.revealSelector);
-          if (await reveal.count() !== 1 || !await reveal.isVisible()) throw new Error(`Help navigation target ${step.revealSelector} is unavailable.`);
-          await reveal.click({ timeout: 2500, noWaitAfter: true });
+          const reveal = await visibleControl(page, step.revealSelector, "Help navigation target");
+          try { await reveal.click({ timeout: 2500, noWaitAfter: true }); }
+          catch { throw new CapturePlanError(`Help navigation target ${step.revealSelector} cannot be clicked.`); }
         }
         for (const action of step.previewActions ?? []) {
-          const control = page.locator(action.selector);
-          if (await control.count() !== 1 || !await control.isVisible()) throw new Error(`Screenshot preparation control ${action.selector} is missing or hidden.`);
+          const control = await visibleControl(page, action.selector, "Screenshot preparation control");
           if (action.kind === "fill") {
             const safeInput = await control.evaluate((element) => {
               const input = element as unknown as { tagName: string; type?: string; name?: string; id?: string };
@@ -164,13 +187,15 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
                 !/password|credential|token|secret/i.test(`${input.name ?? ""} ${input.id ?? ""}`);
             });
             if (!safeInput) throw new Error("Screenshot examples cannot fill credential or file inputs.");
-            await control.fill(action.value!);
-          } else await control.click({ timeout: 2500, noWaitAfter: true });
+            try { await control.fill(action.value!); }
+            catch { throw new CapturePlanError(`Screenshot preparation control ${action.selector} cannot be filled.`); }
+          } else {
+            try { await control.click({ timeout: 2500, noWaitAfter: true }); }
+            catch { throw new CapturePlanError(`Screenshot preparation control ${action.selector} cannot be clicked.`); }
+          }
         }
-        const target = page.locator(step.targetSelector);
-        if (await target.count() !== 1 || !await target.isVisible()) {
-          throw new Error(`Could not capture the help step "${step.title}": its app control is missing or hidden.`);
-        }
+        if (scriptErrors.length) throw new Error("The generated interface has a browser script error. Generate again; no app was deployed.");
+        const target = await visibleControl(page, step.targetSelector, `Help step "${step.title}" target`);
         await target.scrollIntoViewIfNeeded();
         await target.evaluate((element) => { (element as unknown as { style: { outline: string } }).style.outline = "3px solid #df785b"; });
         guide.push({
@@ -191,6 +216,7 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
         helpGuide: { stepCount: guide.length, screenshotCount: guide.length, previewOnly: true },
       };
     } catch (error) {
+      if (!timedOut && error instanceof CapturePlanError) throw error;
       throw new Error(timedOut ? "Help screenshot capture timed out. Try a simpler app interface." :
         `Help screenshot capture failed: ${error instanceof Error ? error.message : "browser error"}`);
     } finally {

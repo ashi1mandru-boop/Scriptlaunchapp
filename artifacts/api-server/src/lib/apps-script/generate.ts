@@ -2,7 +2,7 @@ import { Script } from "node:vm";
 import { batchProcess, createAiClient, GENERATION_MODEL } from "./ai-client";
 import { GENERATION_SYSTEM, generationUserMessage } from "./generation-prompt";
 import { prepareGenerationInput, type InputProcessing } from "./prepare-input";
-import { attachScreenshotHelp, validateCaptureSteps } from "./capture-help";
+import { attachHelpWithRecovery, GUIDE_REPAIR_SYSTEM } from "./guide-recovery";
 import { collectGenerationResponse } from "./generation-response";
 import type { InputPreparation } from "./prepare-compact-input";
 
@@ -90,5 +90,11 @@ export async function generateApp(description: string, references: string): Prom
     files: [...files, { name: "appsscript", type: "JSON", source: JSON.stringify(PRIVATE_MANIFEST, null, 2) }],
     inputProcessing: prepared.inputProcessing,
   };
-  return attachScreenshotHelp(app, validateCaptureSteps(candidate.guideSteps), describeCapabilities(files));
+  return attachHelpWithRecovery(app, candidate.guideSteps, describeCapabilities(files), async (input) => {
+    const [message] = await batchProcess([input], (content) => client.messages.create({
+      model: GENERATION_MODEL, max_tokens: 8192, system: GUIDE_REPAIR_SYSTEM,
+      messages: [{ role: "user", content }],
+    }));
+    return message;
+  });
 }

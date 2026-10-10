@@ -14,3 +14,15 @@ Capture screenshots before any Google deployment in an isolated preview without 
 **Why:** Generated code is not trusted, reference files may contain private data, and generation must not create Google resources before approval. Inline images in the reviewed private source bundle avoid creating separately public screenshot assets.
 
 **How to apply:** Keep screenshot production isolated and bounded. Include screenshots in the approved bundle so deployment uploads exactly what the owner reviewed.
+
+Recover mismatched screenshot selectors by repairing only the help plan, using the exact validated interface source. Retry capture once; never skip the required guide, fabricate screenshots, change app requirements, or weaken isolation to get past a failure.
+
+**Why:** A user-generated help step referenced a missing or hidden vendor control and blocked otherwise completed generation. AI-generated selectors can disagree with the actual app or omit tab navigation.
+
+**How to apply:** Wait briefly for asynchronous visibility; require unique controls. Treat guide mismatches separately from browser script errors, unsafe credential inputs, missing Chromium, timeouts and size limits. Non-plan failures remain explicit.
+
+Run live screenshot smoke checks through a production-style bundle rather than direct TSX evaluation.
+
+**Why:** Direct TSX live checks reported browser script errors in the capture harness, while the same fixture and real-provider repair passed when bundled like the API server. Browser-evaluated callbacks must be tested in the deployed compilation environment.
+
+**How to apply:** Prefer the bundled API test runner and explicitly bundled live smoke checks when diagnosing capture regressions; do not infer a generated-app defect solely from a direct TSX run.
