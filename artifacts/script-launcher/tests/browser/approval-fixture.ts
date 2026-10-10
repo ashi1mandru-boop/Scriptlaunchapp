@@ -55,6 +55,7 @@ export const test = base.extend<{ api: ApprovalApi }>({
       expectedDeploymentCount: 0,
     };
     await page.clock.install({ time: fixedNow });
+    page.on('dialog', (dialog) => dialog.accept());
     // GIS is controlled at its public boundary, not by changing React state.
     await context.addInitScript(() => {
       let authorizations = 0;
@@ -83,6 +84,8 @@ export const test = base.extend<{ api: ApprovalApi }>({
         switch (key) {
           case 'GET /api/healthz':
             return route.fulfill({ json: { status: 'ok' } });
+          case 'GET /api/projects':
+            return route.fulfill({ json: [] });
           case 'GET /api/apps-script/config':
             return route.fulfill({ json: config });
           case 'POST /api/apps-script/generate': {

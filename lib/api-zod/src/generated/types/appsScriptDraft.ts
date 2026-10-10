@@ -12,6 +12,9 @@ import type { AppsScriptPreparation } from './appsScriptPreparation';
 import type { AppsScriptSource } from './appsScriptSource';
 
 export interface AppsScriptDraft {
+  projectId?: string;
+  /** @minimum 1 */
+  version?: number;
   preparation?: AppsScriptPreparation;
   inputProcessing?: AppsScriptInputProcessing;
   helpGuide?: AppsScriptHelpGuide;

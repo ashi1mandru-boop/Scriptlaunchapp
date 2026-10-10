@@ -4,13 +4,14 @@ ScriptLaunch generates and deploys private Google Apps Script web apps from a pr
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server (managed `PORT`)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/script-launcher run test:approval` — repeatable Chromium approval-flow regressions against the managed frontend at `http://localhost:80` (start `artifacts/script-launcher: web` first). Google Identity Services and every API call are mocked; no real Google deployment or generation occurs. Uses system `chromium` on Replit; elsewhere run `pnpm --filter @workspace/script-launcher exec playwright install chromium` or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Failure traces/screenshots go to ignored `generated-artifacts/approval-tests`.
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required generator configuration: `GOOGLE_OAUTH_CLIENT_ID` — a Google OAuth web-application client ID (public configuration, not a client secret).
+- Saved projects require the server-side `MONGODB_URI` secret for the user's Atlas cluster; project/version collections live in the `scriptlaunch` database. TLS verification stays enabled. Do not log connection strings or replace Atlas with the scaffold PostgreSQL database.
+- `SCRIPTLAUNCH_PUBLIC_URL` is the public HTTPS launcher URL used by generated “Manage Project” links. Obtain it from deployment information rather than inferring it from development domains.
 - Claude uses Replit AI Integrations; its managed environment variables are provisioned automatically.
 
 ## Google setup
@@ -27,10 +28,10 @@ Generated apps default to owner-only access and execute as the accessing user. R
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
-- DB: PostgreSQL + Drizzle ORM
+- Project storage: user-managed MongoDB Atlas using the official Node.js driver. Scaffold PostgreSQL/Drizzle packages are not used for saved project versions.
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- Build: esbuild (ESM bundle)
 
 ## Where things live
 
@@ -42,11 +43,17 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 ## Product
 
-The single-page generator accepts PDF, Excel, CSV, TXT, and DOCX references. Generation returns complete Claude-generated sources, the owner-only manifest, and a heuristic service-capability summary without writing to Google. Inspecting source is optional, but explicit approval is required before creating the Google project and deploying the exact reviewed files. Signed reviews expire after 30 minutes and become invalid on server restart; sources and OAuth tokens are never persisted. A review can be submitted for deployment only once, including partial failures, to prevent duplicate projects on retry. Google authorization can be refreshed for the same account where Google provides a stable account identifier. No successful deployment is simulated when Google configuration is missing.
+The split-screen workspace accepts PDF, Excel, CSV, TXT, and DOCX references on the left, with project selection, immutable version history and read-only database-fetched source. The right shows a sandboxed HTML preview of the current saved version or generated draft. It does not execute Apps Script server code, make Google calls or fabricate successful server responses.
+
+Generation returns complete Claude-generated sources, the owner-only manifest, and a heuristic service-capability summary without writing to Google. With Atlas configured, it saves the exact bundle, including the screenshot guide, before returning a signed review. Updates use a selected previous version as context, preserve earlier versions and reject conflicting project-head changes. An embedded “Manage Project” link returns to the correct launcher project. Previously generated apps are not automatically imported from Google.
+
+Inspecting source is optional, but explicit approval is required before Google receives the exact reviewed files. Signed reviews expire after 30 minutes and become invalid on server restart; saved sources persist in Atlas, while Google OAuth tokens and review approvals remain memory-only. After a reload, reconnect and open a fresh review of a saved version without generating it again. Changing authorization clears cached source and consent.
+
+Each version can be submitted for deployment only once, including partial failures. A project-wide database lock prevents overlapping deployments. Later versions update the existing Google project and deployment to retain its app URL. If Google succeeds but metadata cannot be saved, show the returned warning and keep the links; never silently retry. A process crash during deployment can leave a pending lock: inspect Google and Atlas state before manual recovery, rather than automatically unlocking and repeating a potentially successful write. No successful persistence or deployment is simulated when storage or Google configuration fails.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+“Do what has been asked; nothing more, nothing less.”
 
 ## Gotchas
 

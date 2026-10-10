@@ -17,6 +17,8 @@ function signature(owner: string, draft: Omit<ReviewDraft, "reviewToken">) {
   return createHmac("sha256", signingKey).update(JSON.stringify({
     owner: createHash("sha256").update(owner).digest("hex"),
     title: draft.title,
+    projectId: draft.projectId,
+    version: draft.version,
     files: draft.files.map(({ name, type, source }) => ({ name, type, source })),
     capabilities: draft.capabilities.map(({ service, description }) => ({ service, description })),
     inputProcessing: draft.inputProcessing && {

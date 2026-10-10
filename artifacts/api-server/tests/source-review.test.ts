@@ -109,3 +109,29 @@ test("Google receives exactly the reviewed files with owner-only, accessing-user
     assert.equal(result.webAppUrl, "https://script.google.com/test");
   } finally { google.script = original; }
 });
+
+test("iterative deployments update the same Google project and deployment URL with exact approved files", async () => {
+  const original = google.script;
+  const writes: string[] = [];
+  google.script = (() => ({
+    projects: {
+      create: async () => { throw new Error("Must not create another Google project"); },
+      updateContent: async (request: { scriptId: string; requestBody: { files: unknown[] } }) => {
+        assert.equal(request.scriptId, "existing-script"); assert.deepEqual(request.requestBody.files, app.files); writes.push("upload");
+      },
+      versions: { create: async () => { writes.push("version"); return { data: { versionNumber: 2 } }; } },
+      deployments: {
+        create: async () => { throw new Error("Must not replace the deployed app link"); },
+        update: async (request: { deploymentId: string; requestBody: { deploymentConfig: { versionNumber: number } } }) => {
+          assert.equal(request.deploymentId, "existing-deployment"); assert.equal(request.requestBody.deploymentConfig.versionNumber, 2);
+          writes.push("update"); return { data: { deploymentId: "existing-deployment" } };
+        },
+      },
+    },
+  })) as typeof google.script;
+  try {
+    const result = await deployGeneratedApp(new google.auth.OAuth2(), app, { scriptId: "existing-script", deploymentId: "existing-deployment", webAppUrl: "https://script.google.com/stable-link" });
+    assert.deepEqual(writes, ["upload", "version", "update"]);
+    assert.equal(result.webAppUrl, "https://script.google.com/stable-link");
+  } finally { google.script = original; }
+});

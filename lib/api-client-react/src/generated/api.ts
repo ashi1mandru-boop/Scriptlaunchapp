@@ -26,7 +26,10 @@ import type {
   AppsScriptDeployment,
   AppsScriptDraft,
   AppsScriptGenerationInput,
-  HealthStatus
+  HealthStatus,
+  ProjectDetail,
+  ProjectVersion,
+  SavedProject
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -55,6 +58,294 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListProjectsUrl = () => {
+
+
+
+
+  return `/api/projects`
+}
+
+export const listProjects = async ( options?: Parameters<typeof customFetch>[1]): Promise<SavedProject[]> => {
+
+  return customFetch<SavedProject[]>(getListProjectsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProjectsQueryKey = () => {
+    return [
+    `/api/projects`
+    ] as const;
+    }
+
+
+export const getListProjectsQueryOptions = <TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProjectsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjects>>> = ({ signal }) => listProjects({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listProjects>>>
+export type ListProjectsQueryError = ErrorType<void>
+
+
+
+export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListProjectsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetProjectUrl = (projectId: string,) => {
+
+
+
+
+  return `/api/projects/${projectId}`
+}
+
+export const getProject = async (projectId: string, options?: Parameters<typeof customFetch>[1]): Promise<ProjectDetail> => {
+
+  return customFetch<ProjectDetail>(getGetProjectUrl(projectId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectQueryKey = (projectId: string,) => {
+    return [
+    `/api/projects/${projectId}`
+    ] as const;
+    }
+
+
+export const getGetProjectQueryOptions = <TData = Awaited<ReturnType<typeof getProject>>, TError = ErrorType<void>>(projectId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProject>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectQueryKey(projectId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProject>>> = ({ signal }) => getProject(projectId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: projectId !== null && projectId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProject>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetProjectQueryResult = NonNullable<Awaited<ReturnType<typeof getProject>>>
+export type GetProjectQueryError = ErrorType<void>
+
+
+
+export function useGetProject<TData = Awaited<ReturnType<typeof getProject>>, TError = ErrorType<void>>(
+ projectId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProject>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetProjectQueryOptions(projectId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetProjectVersionUrl = (projectId: string,
+    version: number,) => {
+
+
+
+
+  return `/api/projects/${projectId}/versions/${version}`
+}
+
+export const getProjectVersion = async (projectId: string,
+    version: number, options?: Parameters<typeof customFetch>[1]): Promise<ProjectVersion> => {
+
+  return customFetch<ProjectVersion>(getGetProjectVersionUrl(projectId,version),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectVersionQueryKey = (projectId: string,
+    version: number,) => {
+    return [
+    `/api/projects/${projectId}/versions/${version}`
+    ] as const;
+    }
+
+
+export const getGetProjectVersionQueryOptions = <TData = Awaited<ReturnType<typeof getProjectVersion>>, TError = ErrorType<void>>(projectId: string,
+    version: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProjectVersion>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectVersionQueryKey(projectId,version);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectVersion>>> = ({ signal }) => getProjectVersion(projectId,version, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: projectId !== null && projectId !== undefined && version !== null && version !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectVersion>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetProjectVersionQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectVersion>>>
+export type GetProjectVersionQueryError = ErrorType<void>
+
+
+
+export function useGetProjectVersion<TData = Awaited<ReturnType<typeof getProjectVersion>>, TError = ErrorType<void>>(
+ projectId: string,
+    version: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProjectVersion>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetProjectVersionQueryOptions(projectId,version,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReviewProjectVersionUrl = (projectId: string,
+    version: number,) => {
+
+
+
+
+  return `/api/projects/${projectId}/versions/${version}/review`
+}
+
+export const reviewProjectVersion = async (projectId: string,
+    version: number, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDraft> => {
+
+  return customFetch<AppsScriptDraft>(getReviewProjectVersionUrl(projectId,version),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReviewProjectVersionMutationKey = () => ['reviewProjectVersion'] as const;
+
+export const getReviewProjectVersionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewProjectVersion>>, TError,ReviewProjectVersionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewProjectVersion>>, TError,ReviewProjectVersionMutationVariables, TContext> => {
+
+const mutationKey = getReviewProjectVersionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewProjectVersion>>, ReviewProjectVersionMutationVariables> = (props) => {
+          const {projectId,version} = props ?? {};
+
+          return  reviewProjectVersion(projectId,version,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewProjectVersionMutationResult = NonNullable<Awaited<ReturnType<typeof reviewProjectVersion>>>
+
+    export type ReviewProjectVersionMutationError = ErrorType<void>
+    export type ReviewProjectVersionMutationVariables = {projectId: string;version: number}
+
+    export const useReviewProjectVersion = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewProjectVersion>>, TError,ReviewProjectVersionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewProjectVersion>>,
+        TError,
+        ReviewProjectVersionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviewProjectVersionMutationOptions(options));
+    }
 
 export const getHealthCheckUrl = () => {
 
@@ -226,6 +517,15 @@ export const getGenerateAppsScriptUrl = () => {
  */
 export const generateAppsScript = async (appsScriptGenerationInput: AppsScriptGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDraft> => {
     const formData = new FormData();
+if(appsScriptGenerationInput.projectId !== undefined) {
+ formData.append(`projectId`, appsScriptGenerationInput.projectId);
+ }
+if(appsScriptGenerationInput.baseVersion !== undefined) {
+ formData.append(`baseVersion`, appsScriptGenerationInput.baseVersion.toString())
+ }
+if(appsScriptGenerationInput.expectedVersion !== undefined) {
+ formData.append(`expectedVersion`, appsScriptGenerationInput.expectedVersion.toString())
+ }
 formData.append(`description`, appsScriptGenerationInput.description);
 if(appsScriptGenerationInput.files !== undefined) {
  appsScriptGenerationInput.files.forEach(value => formData.append(`files`, value));

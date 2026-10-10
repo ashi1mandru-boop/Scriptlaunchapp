@@ -7,6 +7,7 @@
  */
 
 export interface AppsScriptConfig {
+  databaseConfigured?: boolean;
   /** @minimum 10 */
   maxDescriptionCharacters?: number;
   /** @minimum 1 */

@@ -7,6 +7,7 @@
  */
 
 export interface AppsScriptDeployment {
+  storageWarning?: string;
   scriptId: string;
   deploymentId: string;
   webAppUrl: string;

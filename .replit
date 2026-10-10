@@ -1,4 +1,4 @@
-modules = ["nodejs-24"]
+modules = ["nodejs-24", "python-base-3.13"]
 
 [deployment]
 router = "application"
@@ -73,6 +73,7 @@ timeoutMs = 60000
 
 [userenv.shared]
 GOOGLE_OAUTH_CLIENT_ID = "88767141948-8n8g7e59t90oj9245gifjq4ir9sdlhg7.apps.googleusercontent.com"
+SCRIPTLAUNCH_PUBLIC_URL = "https://apps-script-app-generator-mandruashokkuma.replit.app"
 
 [nix]
 channel = "stable-25_05"

@@ -5,3 +5,4 @@
 - [Live Google verification](live-google-verification.md) — verify the tester's actual OAuth origin; a configured client ID alone does not establish live-test readiness.
 - [Generated-app help](generated-app-help.md) — the user wants screenshot-guided instructions inside every generated app, not a ScriptLaunch-only tutorial.
 - [AI input budgeting](ai-input-budgeting.md) — the Anthropic proxy lacks count_tokens; use a clearly labelled conservative bound and never silently truncate requirements.
+- [Runtime test bundles](runtime-test-bundles.md) — preserve runtime library resolution in ESM boundary tests; unrelated PDF initialization can masquerade as a test failure.

@@ -89,6 +89,7 @@ for (const change of ['discard', 'description edit', 'reference upload', 'discon
     }
     await expect(page.getByTestId('source-review')).toHaveCount(0);
     await noDeployment(page, api);
+    await page.getByTestId('input-project-description').fill('Build an updated equipment checkout tracker for the studio.');
     await generate(page, api);
     expect(api.generated[1].reviewToken).not.toBe(api.generated[0].reviewToken);
     await noDeployment(page, api);
@@ -121,30 +122,31 @@ test('HTML is literal escaped source, not executable DOM', async ({ page, api })
   await noDeployment(page, api);
 });
 
-test('401 retains the exact review for reconnect and retry with fresh Google authorization', async ({ page, api }) => {
+test('401 clears review and consent across authorization changes; another generation requires new approval', async ({ page, api }) => {
   api.deployStatuses.push(401, 200);
   await generate(page, api);
   await page.getByTestId('input-approve-sources').check();
   api.expectedDeploymentCount = 1;
   await page.getByTestId('button-approve-deploy').click();
-  await expect(page.getByTestId('status-deploy-error')).toContainText('Google authorization failed');
-  await expect(page.getByTestId('source-review')).toBeVisible();
-  await expect(page.getByTestId('button-approve-deploy')).toBeDisabled();
+  await expect(page.getByTestId('status-auth-message')).toContainText('Reconnect');
+  await expect(page.getByTestId('source-review')).toHaveCount(0);
   await expect(page.getByTestId('button-google-authorize')).toHaveText('Continue with Google');
   await expect(page.getByTestId('deployment-result')).toHaveCount(0);
   expect(api.deploymentRequests).toHaveLength(1);
 
   await page.getByTestId('button-google-authorize').click();
+  await page.getByTestId('input-project-description').fill('Build an updated equipment checkout tracker for the studio.');
+  await generate(page, api);
+  await page.getByTestId('input-approve-sources').check();
   await expect(page.getByTestId('button-approve-deploy')).toBeEnabled();
-  expect(api.generationRequests).toHaveLength(1);
+  expect(api.generationRequests).toHaveLength(2);
   expect(api.deploymentRequests).toHaveLength(1);
   api.expectedDeploymentCount = 2;
   await page.getByTestId('button-approve-deploy').click();
   await expect(page.getByTestId('deployment-result')).toBeVisible();
   expect(api.deploymentRequests).toHaveLength(2);
-  for (const request of api.deploymentRequests) {
-    expect(request.postDataJSON()).toEqual({ approved: true, draft: api.generated[0] });
-  }
+  expect(api.deploymentRequests[0].postDataJSON()).toEqual({ approved: true, draft: api.generated[0] });
+  expect(api.deploymentRequests[1].postDataJSON()).toEqual({ approved: true, draft: api.generated[1] });
   expect(api.deploymentRequests[0].headers().authorization).toBe('Bearer mock-access-1');
   expect(api.deploymentRequests[1].headers().authorization).toBe('Bearer mock-access-2');
 });

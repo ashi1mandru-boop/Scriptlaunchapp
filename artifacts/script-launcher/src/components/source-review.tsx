@@ -29,7 +29,7 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
       <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#708074]">Review before deploy</p>
       <h3 id={`${panelId}-title`} className="mt-1 break-words font-[Manrope] text-[18px] font-bold tracking-[-.04em] text-[#244237]">{draft.title}</h3>
       <p className="mt-2 text-[12px] leading-5 text-[#62766c]">
-        This draft is temporary. Nothing has been created in Google yet. It deploys to your account only if you approve it below.
+        {draft.projectId && draft.version ? `These sources are saved as version ${draft.version} of this project. This review approval is temporary and separate: nothing has been created or changed in Google yet, and it deploys only if you approve it below.` : 'This review is temporary. Nothing has been created in Google yet. It deploys to your account only if you approve it below.'}
         By default the web app runs as, and is accessible only to, you (owner-only, executing as the accessing user).
       </p>
 
@@ -55,7 +55,7 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
 
       <div className={`mt-3 flex items-start gap-2 text-[11px] leading-5 ${expired ? 'text-[#b95545]' : 'text-[#7b897e]'}`} role={expired ? 'alert' : undefined}>
         <Clock size={13} className="mt-1 shrink-0" />
-        <span>{expired ? `This draft expired at ${formatExpiry(draft.expiresAt)}. Discard it and generate a new one.` : `Expires ${formatExpiry(draft.expiresAt)}. After that it cannot be deployed. Reloading or discarding clears the sources.`}</span>
+        <span>{expired ? `This draft expired at ${formatExpiry(draft.expiresAt)}. Reopen the saved version with Review this version, or generate a new one.` : `Expires ${formatExpiry(draft.expiresAt)}. After that it cannot be deployed. Reloading or discarding clears this approval, not saved versions.`}</span>
       </div>
 
       {draft.preparation && (
@@ -153,7 +153,7 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
           onClick={onDiscard}
           className="inline-flex h-[48px] items-center justify-center gap-2 rounded-xl border border-[#dcd8ce] bg-white px-4 text-[12px] font-semibold text-[#7a5446] hover:bg-[#f9e8df] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#245c4b] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Trash2 size={14} /> Discard draft
+          <Trash2 size={14} />{draft.version ? 'Close review' : 'Discard draft'}
         </button>
       </div>
     </section>

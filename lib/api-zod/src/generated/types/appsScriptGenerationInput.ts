@@ -7,6 +7,11 @@
  */
 
 export interface AppsScriptGenerationInput {
+  projectId?: string;
+  /** @minimum 1 */
+  baseVersion?: number;
+  /** @minimum 1 */
+  expectedVersion?: number;
   /**
      * @minLength 10
      * @maxLength 200000

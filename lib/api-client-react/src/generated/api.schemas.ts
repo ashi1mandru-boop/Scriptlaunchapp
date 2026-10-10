@@ -10,6 +10,7 @@ export interface HealthStatus {
 }
 
 export interface AppsScriptConfig {
+  databaseConfigured?: boolean;
   /** @minimum 10 */
   maxDescriptionCharacters?: number;
   /** @minimum 1 */
@@ -24,6 +25,11 @@ export interface AppsScriptConfig {
 }
 
 export interface AppsScriptGenerationInput {
+  projectId?: string;
+  /** @minimum 1 */
+  baseVersion?: number;
+  /** @minimum 1 */
+  expectedVersion?: number;
   /**
      * @minLength 10
      * @maxLength 200000
@@ -34,6 +40,7 @@ export interface AppsScriptGenerationInput {
 }
 
 export interface AppsScriptDeployment {
+  storageWarning?: string;
   scriptId: string;
   deploymentId: string;
   webAppUrl: string;
@@ -136,6 +143,9 @@ export interface AppsScriptPreparation {
 }
 
 export interface AppsScriptDraft {
+  projectId?: string;
+  /** @minimum 1 */
+  version?: number;
   preparation?: AppsScriptPreparation;
   inputProcessing?: AppsScriptInputProcessing;
   helpGuide?: AppsScriptHelpGuide;
@@ -158,6 +168,48 @@ export interface AppsScriptDraft {
 export interface AppsScriptApprovalInput {
   approved: true;
   draft: AppsScriptDraft;
+}
+
+export interface SavedProject {
+  id: string;
+  title: string;
+  /** @minimum 1 */
+  latestVersion: number;
+  createdAt: string;
+  updatedAt: string;
+  deployment?: AppsScriptDeployment;
+}
+
+export interface VersionSummary {
+  /** @minimum 1 */
+  version: number;
+  title: string;
+  createdAt: string;
+  description: string;
+  /** @minimum 1 */
+  baseVersion?: number;
+  deployment?: AppsScriptDeployment;
+}
+
+export interface ProjectDetail {
+  project: SavedProject;
+  versions: VersionSummary[];
+}
+
+export interface ProjectVersion {
+  projectId: string;
+  /** @minimum 1 */
+  version: number;
+  title: string;
+  createdAt: string;
+  description: string;
+  /** @minimum 1 */
+  baseVersion?: number;
+  files: AppsScriptSource[];
+  inputProcessing?: AppsScriptInputProcessing;
+  helpGuide?: AppsScriptHelpGuide;
+  preparation?: AppsScriptPreparation;
+  deployment?: AppsScriptDeployment;
 }
 
 export interface ApiError {
