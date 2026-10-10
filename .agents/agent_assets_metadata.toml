@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "zMT87rhTm6yv3Dc1fno4k"
+uri = "file://generated-artifacts/scriptlaunch-project-blueprint.txt"
+type = "text"
+title = "ScriptLaunch — Project Blueprint & Review Guide"
+description = "A plain-text, 13-chapter guide to the current architecture, technology stack, AI generation, Google OAuth/deployment, security, screenshots, budgets, tests, known limitations, and official learning references. Includes a copyable independent-review prompt."
+logical_id = "7c1264d6-3b4f-4291-b780-b933107de331"
+content_hash = "sha256:a1b9d12b91f7ca19935ed67832ba42fe45075576a23098399d498f516456e62b"
+size = 24840
+mtime_ms = 1791644452692
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b9be9cb1-14ff-4874-a141-a26744674c43/7c1264d6-3b4f-4291-b780-b933107de331/80766af1-9869-4f69-bec1-36ff31e35bbb"
+storage_version_token = "1791644461116235"
+content_type = "text/plain"
