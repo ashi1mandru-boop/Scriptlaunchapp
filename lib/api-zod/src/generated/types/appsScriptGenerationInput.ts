@@ -7,6 +7,13 @@
  */
 
 export interface AppsScriptGenerationInput {
+  /** @pattern ^[a-f0-9]{64}$ */
+  preparationToken?: string;
+  /**
+     * @minLength 10
+     * @maxLength 200000
+     */
+  confirmedDescription?: string;
   projectId?: string;
   /** @minimum 1 */
   baseVersion?: number;

@@ -22,6 +22,8 @@ function signature(owner: string, draft: Omit<ReviewDraft, "reviewToken">) {
     files: draft.files.map(({ name, type, source }) => ({ name, type, source })),
     capabilities: draft.capabilities.map(({ service, description }) => ({ service, description })),
     inputProcessing: draft.inputProcessing && {
+      originalDescription: draft.inputProcessing.originalDescription,
+      confirmed: draft.inputProcessing.confirmed,
       originalCharacters: draft.inputProcessing.originalCharacters,
       originalReferenceCharacters: draft.inputProcessing.originalReferenceCharacters,
       condensed: draft.inputProcessing.condensed,

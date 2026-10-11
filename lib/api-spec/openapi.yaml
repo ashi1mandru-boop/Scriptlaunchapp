@@ -135,6 +135,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AppsScriptConfig"
+  /apps-script/prepare:
+    post:
+      operationId: prepareAppsScript
+      tags: [apps-script]
+      summary: Prepare requirements for editing without generating code
+      security:
+        - GoogleAccessToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/AppsScriptPreparationInput"
+      responses:
+        "200":
+          description: Temporary prepared requirements
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppsScriptPreparedRequirements"
+        "400":
+          description: Invalid input or budget
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Authorization required
+        "502":
+          description: Preparation failed
+        "503":
+          description: Project storage unavailable
   /apps-script/generate:
     post:
       operationId: generateAppsScript
@@ -280,6 +312,13 @@ components:
     AppsScriptGenerationInput:
       type: object
       properties:
+        preparationToken:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+        confirmedDescription:
+          type: string
+          minLength: 10
+          maxLength: 200000
         projectId:
           type: string
           format: uuid
@@ -301,6 +340,50 @@ components:
             format: binary
       required:
         - description
+    AppsScriptPreparationInput:
+      type: object
+      required: [description]
+      properties:
+        projectId:
+          type: string
+          format: uuid
+        baseVersion:
+          type: integer
+          minimum: 1
+        expectedVersion:
+          type: integer
+          minimum: 1
+        description:
+          type: string
+          minLength: 10
+          maxLength: 200000
+        files:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            format: binary
+    AppsScriptPreparedRequirements:
+      type: object
+      required: [preparationToken, expiresAt, originalDescription, description, inputProcessing, fixedTokenUpperBound]
+      properties:
+        preparationToken:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+        expiresAt:
+          type: string
+          format: date-time
+        originalDescription:
+          type: string
+          maxLength: 200000
+        description:
+          type: string
+          maxLength: 200000
+        inputProcessing:
+          $ref: "#/components/schemas/AppsScriptInputProcessing"
+        fixedTokenUpperBound:
+          type: integer
+          minimum: 0
     AppsScriptDeployment:
       type: object
       properties:
@@ -343,6 +426,11 @@ components:
       type: object
       required: [originalCharacters, originalReferenceCharacters, condensed, inputTokenUpperBound, inputTokenBudget, countMethod, preparedDescription]
       properties:
+        originalDescription:
+          type: string
+          maxLength: 200000
+        confirmed:
+          type: boolean
         originalCharacters:
           type: integer
           minimum: 0

@@ -118,6 +118,8 @@ export const getProjectVersionResponseFilesItemNameMax = 61;
 
 export const getProjectVersionResponseFilesItemSourceMax = 1000000;
 
+export const getProjectVersionResponseInputProcessingOriginalDescriptionMax = 200000;
+
 export const getProjectVersionResponseInputProcessingOriginalCharactersMin = 0;
 
 export const getProjectVersionResponseInputProcessingOriginalReferenceCharactersMin = 0;
@@ -156,6 +158,8 @@ export const GetProjectVersionResponse = zod.object({
   "source": zod.string().min(1).max(getProjectVersionResponseFilesItemSourceMax)
 })),
   "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(getProjectVersionResponseInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
   "originalCharacters": zod.number().int().min(getProjectVersionResponseInputProcessingOriginalCharactersMin),
   "originalReferenceCharacters": zod.number().int().min(getProjectVersionResponseInputProcessingOriginalReferenceCharactersMin),
   "condensed": zod.boolean(),
@@ -205,6 +209,8 @@ export const reviewProjectVersionResponsePreparationPreparedEstimatedTokensMin =
 
 export const reviewProjectVersionResponsePreparationPreparedBytesMax = 6000;
 
+export const reviewProjectVersionResponseInputProcessingOriginalDescriptionMax = 200000;
+
 export const reviewProjectVersionResponseInputProcessingOriginalCharactersMin = 0;
 
 export const reviewProjectVersionResponseInputProcessingOriginalReferenceCharactersMin = 0;
@@ -244,6 +250,8 @@ export const ReviewProjectVersionResponse = zod.object({
   "outputTokensPerResponse": zod.literal(8192)
 }).optional(),
   "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(reviewProjectVersionResponseInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
   "originalCharacters": zod.number().int().min(reviewProjectVersionResponseInputProcessingOriginalCharactersMin),
   "originalReferenceCharacters": zod.number().int().min(reviewProjectVersionResponseInputProcessingOriginalReferenceCharactersMin),
   "condensed": zod.boolean(),
@@ -304,9 +312,73 @@ export const GetAppsScriptConfigResponse = zod.object({
 
 
 /**
+ * @summary Prepare requirements for editing without generating code
+ */
+
+
+export const prepareAppsScriptBodyDescriptionMin = 10;
+export const prepareAppsScriptBodyDescriptionMax = 200000;
+
+export const prepareAppsScriptBodyFilesMax = 5;
+
+
+
+export const PrepareAppsScriptBody = zod.object({
+  "projectId": zod.string().uuid().optional(),
+  "baseVersion": zod.number().int().min(1).optional(),
+  "expectedVersion": zod.number().int().min(1).optional(),
+  "description": zod.string().min(prepareAppsScriptBodyDescriptionMin).max(prepareAppsScriptBodyDescriptionMax),
+  "files": zod.array(zod.instanceof(Blob)).max(prepareAppsScriptBodyFilesMax).optional()
+})
+
+export const prepareAppsScriptResponsePreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const prepareAppsScriptResponseOriginalDescriptionMax = 200000;
+
+export const prepareAppsScriptResponseDescriptionMax = 200000;
+
+export const prepareAppsScriptResponseInputProcessingOriginalDescriptionMax = 200000;
+
+export const prepareAppsScriptResponseInputProcessingOriginalCharactersMin = 0;
+
+export const prepareAppsScriptResponseInputProcessingOriginalReferenceCharactersMin = 0;
+
+export const prepareAppsScriptResponseInputProcessingInputTokenUpperBoundMin = 0;
+
+
+export const prepareAppsScriptResponseInputProcessingPreparedDescriptionMax = 200000;
+
+export const prepareAppsScriptResponseFixedTokenUpperBoundMin = 0;
+
+
+
+export const PrepareAppsScriptResponse = zod.object({
+  "preparationToken": zod.string().regex(prepareAppsScriptResponsePreparationTokenRegExp),
+  "expiresAt": zod.coerce.date(),
+  "originalDescription": zod.string().max(prepareAppsScriptResponseOriginalDescriptionMax),
+  "description": zod.string().max(prepareAppsScriptResponseDescriptionMax),
+  "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(prepareAppsScriptResponseInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "originalCharacters": zod.number().int().min(prepareAppsScriptResponseInputProcessingOriginalCharactersMin),
+  "originalReferenceCharacters": zod.number().int().min(prepareAppsScriptResponseInputProcessingOriginalReferenceCharactersMin),
+  "condensed": zod.boolean(),
+  "inputTokenUpperBound": zod.number().int().min(prepareAppsScriptResponseInputProcessingInputTokenUpperBoundMin),
+  "inputTokenBudget": zod.number().int().min(1),
+  "countMethod": zod.enum(['conservative-utf8']),
+  "preparedDescription": zod.string().max(prepareAppsScriptResponseInputProcessingPreparedDescriptionMax)
+}),
+  "fixedTokenUpperBound": zod.number().int().min(prepareAppsScriptResponseFixedTokenUpperBoundMin)
+})
+
+
+/**
  * Parses references and generates a temporary signed source bundle. Does not write to Google.
  * @summary Generate sources for review without creating a Google project
  */
+export const generateAppsScriptBodyPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const generateAppsScriptBodyConfirmedDescriptionMin = 10;
+export const generateAppsScriptBodyConfirmedDescriptionMax = 200000;
+
 
 
 export const generateAppsScriptBodyDescriptionMin = 10;
@@ -317,6 +389,8 @@ export const generateAppsScriptBodyFilesMax = 5;
 
 
 export const GenerateAppsScriptBody = zod.object({
+  "preparationToken": zod.string().regex(generateAppsScriptBodyPreparationTokenRegExp).optional(),
+  "confirmedDescription": zod.string().min(generateAppsScriptBodyConfirmedDescriptionMin).max(generateAppsScriptBodyConfirmedDescriptionMax).optional(),
   "projectId": zod.string().uuid().optional(),
   "baseVersion": zod.number().int().min(1).optional(),
   "expectedVersion": zod.number().int().min(1).optional(),
@@ -332,6 +406,8 @@ export const generateAppsScriptResponsePreparationOriginalEstimatedTokensMin = 0
 export const generateAppsScriptResponsePreparationPreparedEstimatedTokensMin = 0;
 
 export const generateAppsScriptResponsePreparationPreparedBytesMax = 6000;
+
+export const generateAppsScriptResponseInputProcessingOriginalDescriptionMax = 200000;
 
 export const generateAppsScriptResponseInputProcessingOriginalCharactersMin = 0;
 
@@ -372,6 +448,8 @@ export const GenerateAppsScriptResponse = zod.object({
   "outputTokensPerResponse": zod.literal(8192)
 }).optional(),
   "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(generateAppsScriptResponseInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
   "originalCharacters": zod.number().int().min(generateAppsScriptResponseInputProcessingOriginalCharactersMin),
   "originalReferenceCharacters": zod.number().int().min(generateAppsScriptResponseInputProcessingOriginalReferenceCharactersMin),
   "condensed": zod.boolean(),
@@ -412,6 +490,8 @@ export const deployAppsScriptBodyDraftPreparationOriginalEstimatedTokensMin = 0;
 export const deployAppsScriptBodyDraftPreparationPreparedEstimatedTokensMin = 0;
 
 export const deployAppsScriptBodyDraftPreparationPreparedBytesMax = 6000;
+
+export const deployAppsScriptBodyDraftInputProcessingOriginalDescriptionMax = 200000;
 
 export const deployAppsScriptBodyDraftInputProcessingOriginalCharactersMin = 0;
 
@@ -454,6 +534,8 @@ export const DeployAppsScriptBody = zod.object({
   "outputTokensPerResponse": zod.literal(8192)
 }).optional(),
   "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(deployAppsScriptBodyDraftInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
   "originalCharacters": zod.number().int().min(deployAppsScriptBodyDraftInputProcessingOriginalCharactersMin),
   "originalReferenceCharacters": zod.number().int().min(deployAppsScriptBodyDraftInputProcessingOriginalReferenceCharactersMin),
   "condensed": zod.boolean(),

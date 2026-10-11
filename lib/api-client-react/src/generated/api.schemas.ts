@@ -40,6 +40,13 @@ export interface AppsScriptConfig {
 }
 
 export interface AppsScriptGenerationInput {
+  /** @pattern ^[a-f0-9]{64}$ */
+  preparationToken?: string;
+  /**
+     * @minLength 10
+     * @maxLength 200000
+     */
+  confirmedDescription?: string;
   projectId?: string;
   /** @minimum 1 */
   baseVersion?: number;
@@ -52,6 +59,59 @@ export interface AppsScriptGenerationInput {
   description: string;
   /** @maxItems 5 */
   files?: Blob[];
+}
+
+export interface AppsScriptPreparationInput {
+  projectId?: string;
+  /** @minimum 1 */
+  baseVersion?: number;
+  /** @minimum 1 */
+  expectedVersion?: number;
+  /**
+     * @minLength 10
+     * @maxLength 200000
+     */
+  description: string;
+  /** @maxItems 5 */
+  files?: Blob[];
+}
+
+export type AppsScriptInputProcessingCountMethod = typeof AppsScriptInputProcessingCountMethod[keyof typeof AppsScriptInputProcessingCountMethod];
+
+
+export const AppsScriptInputProcessingCountMethod = {
+  'conservative-utf8': 'conservative-utf8',
+} as const;
+
+export interface AppsScriptInputProcessing {
+  /** @maxLength 200000 */
+  originalDescription?: string;
+  confirmed?: boolean;
+  /** @minimum 0 */
+  originalCharacters: number;
+  /** @minimum 0 */
+  originalReferenceCharacters: number;
+  condensed: boolean;
+  /** @minimum 0 */
+  inputTokenUpperBound: number;
+  /** @minimum 1 */
+  inputTokenBudget: number;
+  countMethod: AppsScriptInputProcessingCountMethod;
+  /** @maxLength 200000 */
+  preparedDescription: string;
+}
+
+export interface AppsScriptPreparedRequirements {
+  /** @pattern ^[a-f0-9]{64}$ */
+  preparationToken: string;
+  expiresAt: string;
+  /** @maxLength 200000 */
+  originalDescription: string;
+  /** @maxLength 200000 */
+  description: string;
+  inputProcessing: AppsScriptInputProcessing;
+  /** @minimum 0 */
+  fixedTokenUpperBound: number;
 }
 
 export interface AppsScriptDeployment {
@@ -84,28 +144,6 @@ export interface AppsScriptSource {
      * @maxLength 1000000
      */
   source: string;
-}
-
-export type AppsScriptInputProcessingCountMethod = typeof AppsScriptInputProcessingCountMethod[keyof typeof AppsScriptInputProcessingCountMethod];
-
-
-export const AppsScriptInputProcessingCountMethod = {
-  'conservative-utf8': 'conservative-utf8',
-} as const;
-
-export interface AppsScriptInputProcessing {
-  /** @minimum 0 */
-  originalCharacters: number;
-  /** @minimum 0 */
-  originalReferenceCharacters: number;
-  condensed: boolean;
-  /** @minimum 0 */
-  inputTokenUpperBound: number;
-  /** @minimum 1 */
-  inputTokenBudget: number;
-  countMethod: AppsScriptInputProcessingCountMethod;
-  /** @maxLength 200000 */
-  preparedDescription: string;
 }
 
 export interface AppsScriptHelpGuide {

@@ -1,5 +1,5 @@
 import { test as base, expect, type Request } from '@playwright/test';
-import type { AppsScriptDraft, AppsScriptConfig, AppsScriptDeployment } from '@workspace/api-client-react';
+import type { AppsScriptDraft, AppsScriptConfig, AppsScriptDeployment, AppsScriptPreparedRequirements } from '@workspace/api-client-react';
 
 export const fixedNow = new Date('2026-10-10T12:00:00.000Z');
 export const htmlSource = '<!doctype html><html><body><img id="unsafe-source-image" src="https://unsafe.invalid/image" onerror="window.__sourceExecuted=true"><script>window.__sourceExecuted=true</script><h1>Literal & <source></h1></body></html>';
@@ -36,6 +36,10 @@ export const mockDeployment: AppsScriptDeployment = {
 };
 
 export interface ApprovalApi {
+  preparations: AppsScriptPreparedRequirements[];
+  preparationRequests: Request[];
+  prepareStatuses: number[];
+  generateStatuses: number[];
   generated: AppsScriptDraft[];
   generationRequests: Request[];
   deploymentRequests: Request[];
@@ -48,6 +52,10 @@ export const test = base.extend<{ api: ApprovalApi }>({
   api: async ({ page, context, baseURL }, use) => {
     const api: ApprovalApi = {
       generated: [],
+      preparations: [],
+      preparationRequests: [],
+      prepareStatuses: [],
+      generateStatuses: [],
       generationRequests: [],
       deploymentRequests: [],
       unexpectedRequests: [],
@@ -93,9 +101,42 @@ export const test = base.extend<{ api: ApprovalApi }>({
           }
           case 'GET /api/apps-script/config':
             return route.fulfill({ json: config });
+          case 'POST /api/apps-script/prepare': {
+            api.preparationRequests.push(request);
+            const status = api.prepareStatuses.shift() ?? 200;
+            if (status !== 200) return route.fulfill({ status, json: { error: 'Preparation unavailable. Your brief is unchanged.' } });
+            const original = multipartField(request, 'description')!;
+            const description = 'Equipment checkout tracker with admin/member roles.';
+            const prepared: AppsScriptPreparedRequirements = {
+              originalDescription: original, description,
+              preparationToken: (api.preparations.length + 1).toString(16).padStart(64, '0'),
+              expiresAt: new Date(fixedNow.getTime() + 30 * 60 * 1000).toISOString(),
+              fixedTokenUpperBound: 4000,
+              inputProcessing: {
+                originalDescription: original,
+                originalCharacters: original.length, originalReferenceCharacters: 0,
+                condensed: original !== description, preparedDescription: description,
+                countMethod: 'conservative-utf8', inputTokenBudget: 24000,
+                inputTokenUpperBound: 4000 + Buffer.byteLength(description),
+              },
+            };
+            api.preparations.push(prepared);
+            return route.fulfill({ json: prepared });
+          }
           case 'POST /api/apps-script/generate': {
             api.generationRequests.push(request);
+            const status = api.generateStatuses.shift() ?? 200;
+            if (status !== 200) return route.fulfill({ status, json: { error: 'Generation unavailable. Your requirements are unchanged.' } });
             const draft = makeDraft(api.generated.length + 1);
+            const preparation = api.preparations.find((p) => p.preparationToken === multipartField(request, 'preparationToken'));
+            if (preparation) {
+              const confirmedDescription = multipartField(request, 'confirmedDescription')!;
+              draft.inputProcessing = {
+                ...preparation.inputProcessing, confirmed: true,
+                preparedDescription: confirmedDescription,
+                inputTokenUpperBound: preparation.fixedTokenUpperBound + Buffer.byteLength(confirmedDescription),
+              };
+            }
             api.generated.push(draft);
             return route.fulfill({ json: draft });
           }
@@ -135,3 +176,7 @@ export const test = base.extend<{ api: ApprovalApi }>({
 });
 
 export { expect };
+
+export function multipartField(request: Request, name: string) {
+  return request.postData()?.match(new RegExp(`name="${name}"\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--`))?.[1];
+}

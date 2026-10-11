@@ -26,6 +26,8 @@ import type {
   AppsScriptDeployment,
   AppsScriptDraft,
   AppsScriptGenerationInput,
+  AppsScriptPreparationInput,
+  AppsScriptPreparedRequirements,
   GetProjectAnalyticsParams,
   HealthStatus,
   ProjectAnalytics,
@@ -590,6 +592,94 @@ export function useGetAppsScriptConfig<TData = Awaited<ReturnType<typeof getApps
 
 
 
+export const getPrepareAppsScriptUrl = () => {
+
+
+
+
+  return `/api/apps-script/prepare`
+}
+
+/**
+ * @summary Prepare requirements for editing without generating code
+ */
+export const prepareAppsScript = async (appsScriptPreparationInput: AppsScriptPreparationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptPreparedRequirements> => {
+    const formData = new FormData();
+if(appsScriptPreparationInput.projectId !== undefined) {
+ formData.append(`projectId`, appsScriptPreparationInput.projectId);
+ }
+if(appsScriptPreparationInput.baseVersion !== undefined) {
+ formData.append(`baseVersion`, appsScriptPreparationInput.baseVersion.toString())
+ }
+if(appsScriptPreparationInput.expectedVersion !== undefined) {
+ formData.append(`expectedVersion`, appsScriptPreparationInput.expectedVersion.toString())
+ }
+formData.append(`description`, appsScriptPreparationInput.description);
+if(appsScriptPreparationInput.files !== undefined) {
+ appsScriptPreparationInput.files.forEach(value => formData.append(`files`, value));
+ }
+
+  return customFetch<AppsScriptPreparedRequirements>(getPrepareAppsScriptUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getPrepareAppsScriptMutationKey = () => ['prepareAppsScript'] as const;
+
+export const getPrepareAppsScriptMutationOptions = <TError = ErrorType<ApiError | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareAppsScript>>, TError,PrepareAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof prepareAppsScript>>, TError,PrepareAppsScriptMutationVariables, TContext> => {
+
+const mutationKey = getPrepareAppsScriptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof prepareAppsScript>>, PrepareAppsScriptMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  prepareAppsScript(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PrepareAppsScriptMutationResult = NonNullable<Awaited<ReturnType<typeof prepareAppsScript>>>
+    export type PrepareAppsScriptMutationBody = BodyType<AppsScriptPreparationInput>
+    export type PrepareAppsScriptMutationError = ErrorType<ApiError | void>
+    export type PrepareAppsScriptMutationVariables = {data: BodyType<AppsScriptPreparationInput>}
+
+    /**
+ * @summary Prepare requirements for editing without generating code
+ */
+export const usePrepareAppsScript = <TError = ErrorType<ApiError | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareAppsScript>>, TError,PrepareAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof prepareAppsScript>>,
+        TError,
+        PrepareAppsScriptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPrepareAppsScriptMutationOptions(options));
+    }
+
 export const getGenerateAppsScriptUrl = () => {
 
 
@@ -604,6 +694,12 @@ export const getGenerateAppsScriptUrl = () => {
  */
 export const generateAppsScript = async (appsScriptGenerationInput: AppsScriptGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDraft> => {
     const formData = new FormData();
+if(appsScriptGenerationInput.preparationToken !== undefined) {
+ formData.append(`preparationToken`, appsScriptGenerationInput.preparationToken);
+ }
+if(appsScriptGenerationInput.confirmedDescription !== undefined) {
+ formData.append(`confirmedDescription`, appsScriptGenerationInput.confirmedDescription);
+ }
 if(appsScriptGenerationInput.projectId !== undefined) {
  formData.append(`projectId`, appsScriptGenerationInput.projectId);
  }

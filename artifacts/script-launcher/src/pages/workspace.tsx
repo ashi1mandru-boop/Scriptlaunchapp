@@ -4,11 +4,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetProjectQueryKey, getGetProjectVersionQueryKey, getHealthCheckQueryKey, getListProjectsQueryKey, getGetProjectAnalyticsQueryKey,
   useDeployAppsScript, useGenerateAppsScript, useGetAppsScriptConfig, useGetProject, useGetProjectVersion,
-  useHealthCheck, useListProjects, useReviewProjectVersion, useGetProjectAnalytics,
+  useHealthCheck, useListProjects, useReviewProjectVersion, useGetProjectAnalytics, usePrepareAppsScript,
 } from '@workspace/api-client-react';
-import type { AppsScriptDeployment, AppsScriptDraft } from '@workspace/api-client-react';
+import type { AppsScriptDeployment, AppsScriptDraft, AppsScriptPreparedRequirements } from '@workspace/api-client-react';
 import { ArrowRight, ChevronDown, CircleAlert, Database, Globe2, LoaderCircle, LockKeyhole, RefreshCw, ScanEye, ShieldCheck, X } from 'lucide-react';
 import { SourceReview } from '@/components/source-review';
+import { RequirementsReview } from '@/components/requirements-review';
 import { AppPreview } from '@/components/app-preview';
 import { CodeViewer } from '@/components/code-viewer';
 import { ProjectPanel } from '@/components/project-panel';
@@ -48,6 +49,9 @@ export default function Workspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [draft, setDraft] = useState<AppsScriptDraft | null>(null);
+  const [prepared, setPrepared] = useState<AppsScriptPreparedRequirements | null>(null);
+  const [confirmedDescription, setConfirmedDescription] = useState('');
+  const [preparationExpired, setPreparationExpired] = useState(false);
   const [approved, setApproved] = useState(false);
   const [expired, setExpired] = useState(false);
   const [deployment, setDeployment] = useState<AppsScriptDeployment | null>(null);
@@ -62,6 +66,8 @@ export default function Workspace() {
     queryClient.removeQueries({ queryKey: [SCOPE] });
     setEpoch((e) => e + 1);
     setDraft(null);
+    setPrepared(null);
+    setConfirmedDescription('');
     setApproved(false);
     setDeployment(null);
     setNotice(null);
@@ -72,9 +78,10 @@ export default function Workspace() {
   const scope = [SCOPE, epoch] as const;
 
   const generate = useGenerateAppsScript({ mutation: { gcTime: 0 }, request: { headers } });
+  const prepare = usePrepareAppsScript({ mutation: { gcTime: 0 }, request: { headers } });
   const deploy = useDeployAppsScript({ mutation: { gcTime: 0 }, request: { headers } });
   const review = useReviewProjectVersion({ mutation: { gcTime: 0 }, request: { headers } });
-  resetMutationsRef.current = () => { generate.reset(); deploy.reset(); review.reset(); };
+  resetMutationsRef.current = () => { generate.reset(); prepare.reset(); deploy.reset(); review.reset(); };
 
   const projectsQuery = useListProjects({
     query: { queryKey: [...scope, ...getListProjectsQueryKey()], enabled: !!token, staleTime: 20_000, refetchOnWindowFocus: true, retry: false },
@@ -135,11 +142,20 @@ export default function Workspace() {
     return () => window.clearTimeout(timer);
   }, [draft]);
 
+  useEffect(() => {
+    setPreparationExpired(false);
+    if (!prepared) return;
+    const remaining = Date.parse(prepared.expiresAt) - Date.now();
+    if (remaining <= 0) { setPreparationExpired(true); return; }
+    const timer = window.setTimeout(() => setPreparationExpired(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [prepared]);
+
   const allowedExtensions = config?.allowedExtensions ?? ['xlsx', 'xls', 'csv', 'pdf', 'docx', 'txt'];
   const maxFiles = config?.maxFileCount ?? 5;
   const maxFileSize = config?.maxFileSizeBytes ?? 10 * 1024 * 1024;
   const maxChars = config?.maxDescriptionCharacters ?? 200000;
-  const busy = generate.isPending || deploy.isPending || review.isPending;
+  const busy = generate.isPending || prepare.isPending || deploy.isPending || review.isPending;
   const isUpdate = !!selectedId;
   const updateReady = !isUpdate || (!!viewVersion && !!latestVersion);
   const canGenerate = !!config?.googleClientId && !!config?.claudeReady && !!token && description.trim().length >= 10 && !busy && !draft && updateReady;
@@ -160,13 +176,13 @@ export default function Workspace() {
   }
 
   function clearWork() {
-    setDescription(''); setFiles([]); setFileError(''); setDraft(null); setApproved(false); setNotice(null);
+    setDescription(''); setFiles([]); setFileError(''); setDraft(null); setPrepared(null); setConfirmedDescription(''); setApproved(false); setNotice(null);
     resetMutationsRef.current();
   }
 
   function confirmLeave() {
     if (busy) return false;
-    const dirty = description.trim().length > 0 || files.length > 0 || !!draft;
+    const dirty = description.trim().length > 0 || files.length > 0 || !!draft || !!prepared;
     return !dirty || window.confirm('You have an unsaved description, reference files, or an open review. Discard them?');
   }
 
@@ -183,9 +199,9 @@ export default function Workspace() {
 
   function discardDraft() {
     if (busy) return;
-    setDraft(null); setApproved(false); resetMutationsRef.current();
+    setDraft(null); setPrepared(null); setConfirmedDescription(''); setApproved(false); resetMutationsRef.current();
   }
-  function editInputs() { if (draft) discardDraft(); else setApproved(false); }
+  function editInputs() { if (draft || prepared) discardDraft(); else setApproved(false); }
 
   function addFiles(list: FileList | File[]) {
     if (busy) return;
@@ -205,15 +221,22 @@ export default function Workspace() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    generateRequirements();
+  }
+
+  function generateRequirements() {
     if (!canGenerate) return;
+    if (prepared && (preparationExpired || Date.parse(prepared.expiresAt) <= Date.now() ||
+        confirmedDescription.trim().length < 10 || confirmedDescription.length > maxChars ||
+        prepared.fixedTokenUpperBound + new TextEncoder().encode(confirmedDescription).length > prepared.inputProcessing.inputTokenBudget)) return;
     setFileError(''); setNotice(null); setApproved(false); deploy.reset();
     const projectId = selectedId;
     const updateFields = projectId && viewVersion && latestVersion ? { projectId, baseVersion: viewVersion, expectedVersion: latestVersion } : {};
-    generate.mutate({ data: { description: description.trim(), ...(files.length ? { files } : {}), ...updateFields } }, {
+    generate.mutate({ data: { description, ...(prepared ? { preparationToken: prepared.preparationToken, confirmedDescription } : files.length ? { files } : {}), ...updateFields } }, {
       onSuccess: (result) => {
         setDraft(result);
-        setFiles([]);
-        setDescription('');
+        setPrepared(null);
+        setConfirmedDescription('');
         generate.reset();
         if (result.projectId) {
           setSelectedId(result.projectId);
@@ -227,11 +250,24 @@ export default function Workspace() {
     });
   }
 
+  function prepareRequirements() {
+    if (!canGenerate || prepared) return;
+    setNotice(null); setApproved(false); generate.reset(); deploy.reset();
+    const projectId = selectedId;
+    const updateFields = projectId && viewVersion && latestVersion ? { projectId, baseVersion: viewVersion, expectedVersion: latestVersion } : {};
+    prepare.mutate({ data: { description, ...(files.length ? { files } : {}), ...updateFields } }, {
+      onSuccess: (result) => {
+        setPrepared(result); setConfirmedDescription(result.description); prepare.reset();
+      },
+      onError: (error) => handleApiError(error, projectId),
+    });
+  }
+
   function reviewVersion() {
     if (!selectedId || !viewVersion || busy) return;
-    if ((description.trim() || files.length) && !window.confirm('Review the saved source instead of applying your pending changes? The changes will not be included in this deployment.')) return;
+    if ((description.trim() || files.length || prepared) && !window.confirm('Review the saved source instead of applying your pending changes? The changes will not be included in this deployment.')) return;
     if (draft && !window.confirm('Close the open review and start a fresh review of this saved version?')) return;
-    setDraft(null); setApproved(false); setNotice(null); deploy.reset();
+    setDraft(null); setPrepared(null); setConfirmedDescription(''); setApproved(false); setNotice(null); deploy.reset();
     const projectId = selectedId;
     review.mutate({ projectId, version: viewVersion }, {
       onSuccess: (result) => { setDraft(result); review.reset(); },
@@ -261,7 +297,7 @@ export default function Workspace() {
     ? `${draft.title} · ${draft.version ? `review of v${draft.version}` : 'unsaved draft'}`
     : savedVersion ? `${savedVersion.title} · saved v${savedVersion.version}` : 'No app loaded';
   const deployedUrl = draft ? undefined : savedVersion?.deployment?.webAppUrl ?? deployment?.webAppUrl;
-  const actionError = generate.error || deploy.error || review.error;
+  const actionError = generate.error || prepare.error || deploy.error || review.error;
   const actionStatus = errStatus(actionError);
 
   return (
@@ -395,14 +431,30 @@ export default function Workspace() {
                 {actionError && (
                   <div role="alert" data-testid="status-deploy-error" className="mb-4 flex items-start gap-2.5 rounded-lg border border-[#e8c8bb] bg-[#fff1ea] px-3.5 py-3 text-[11px] leading-5 text-[#8b4e3d]">
                     <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#ba5e47]" />
-                    <span>{deploy.error ? 'Deployment did not finish. ' : review.error ? 'Review could not be opened. ' : 'Generation did not finish. '}{actionStatus === 503 ? 'Project storage is unavailable; nothing was saved.' : errMessage(actionError)}</span>
+                    <span>{deploy.error ? 'Deployment did not finish. ' : review.error ? 'Review could not be opened. ' : prepare.error ? 'Requirements preparation did not finish. ' : 'Generation did not finish. '}{actionStatus === 503 ? 'Project storage is unavailable; nothing was saved.' : errMessage(actionError)}</span>
                   </div>
                 )}
                 {draft ? (
                   <SourceReview key={draft.reviewToken} draft={draft} approved={approved} onApprovedChange={setApproved} onDeploy={approveDeployment}
                     onDiscard={discardDraft} deploying={deploy.isPending} canDeploy={canDeploy} expired={expired} />
+                ) : prepared ? (
+                  <RequirementsReview
+                    prepared={prepared}
+                    description={confirmedDescription}
+                    onDescriptionChange={setConfirmedDescription}
+                    onGenerate={generateRequirements}
+                    onDiscard={discardDraft}
+                    busy={busy}
+                    expired={preparationExpired}
+                    canGenerate={canGenerate}
+                  />
                 ) : (
-                  <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <div>
+                    <button type="button" data-testid="button-prepare-requirements" disabled={!canGenerate} onClick={prepareRequirements}
+                      className="mb-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-[#9cb3a0] px-4 py-3 text-[12px] font-bold text-[#245c4b] transition hover:bg-[#eaf2e9] disabled:cursor-not-allowed disabled:opacity-50">
+                      {prepare.isPending ? <><LoaderCircle size={15} className="mr-2 animate-spin" />Preparing requirements</> : 'Prepare & edit requirements first (optional)'}
+                    </button>
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
                     <button type="submit" data-testid="button-generate" disabled={!canGenerate}
                       className="group flex h-[50px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-[#df785b] px-5 text-[13px] font-bold text-[#fffaf4] shadow-[0_6px_16px_-8px_rgba(178,87,63,.65)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#cd674d] active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#d5d0c5] disabled:text-[#f8f5ed] disabled:shadow-none">
                       {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />{isUpdate ? 'Building new version' : 'Preparing app & screenshot guide'}</> : <>{isUpdate ? 'Generate new version' : 'Generate for review'} <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
@@ -413,6 +465,7 @@ export default function Workspace() {
                         {review.isPending ? <LoaderCircle size={15} className="animate-spin" /> : <ScanEye size={15} />} Review this version{viewVersion ? ` (v${viewVersion})` : ''}
                       </button>
                     )}
+                    </div>
                   </div>
                 )}
                 <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#929c93]"><LockKeyhole size={11} /> Google tokens stay in memory only. Saved versions persist; review approvals are temporary.</p>

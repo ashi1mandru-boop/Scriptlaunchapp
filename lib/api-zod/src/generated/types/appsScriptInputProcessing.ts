@@ -8,6 +8,9 @@
 import type { AppsScriptInputProcessingCountMethod } from './appsScriptInputProcessingCountMethod';
 
 export interface AppsScriptInputProcessing {
+  /** @maxLength 200000 */
+  originalDescription?: string;
+  confirmed?: boolean;
   /** @minimum 0 */
   originalCharacters: number;
   /** @minimum 0 */

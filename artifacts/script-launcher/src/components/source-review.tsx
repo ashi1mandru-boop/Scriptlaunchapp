@@ -36,14 +36,19 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
       {draft.inputProcessing && (
         <details data-testid="input-processing-review" className="mt-4 rounded-lg border border-[#e1ddd2] bg-[#f8f6ef] p-3.5">
           <summary className="cursor-pointer text-[12px] font-semibold text-[#385246]">
-            {draft.inputProcessing.condensed ? 'Long brief condensed — review the requirements used' : 'View the requirements used for generation'}
+            {draft.inputProcessing.confirmed ? 'View your confirmed requirements' : draft.inputProcessing.condensed ? 'Long brief condensed — review the requirements used' : 'View the requirements used for generation'}
           </summary>
           <p className="mt-2 text-[11px] leading-5 text-[#62766c]">
             Original brief: {draft.inputProcessing.originalCharacters.toLocaleString()} characters.
             {' '}Conservative input-token bound: {draft.inputProcessing.inputTokenUpperBound.toLocaleString()} / {draft.inputProcessing.inputTokenBudget.toLocaleString()}.
             {' '}This is a UTF-8-based safety bound, not an exact token count. Condensation can change wording; check that every important requirement is retained before approving.
           </p>
+          {draft.inputProcessing.confirmed && <p className="mt-2 text-[11px] leading-5 text-[#456654]">These are the exact requirements you confirmed before generation. They and the original brief are signed with this source bundle.</p>}
           <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-5 text-[#334e42]">{draft.inputProcessing.preparedDescription}</pre>
+          {draft.inputProcessing.originalDescription !== undefined && <details className="mt-3">
+            <summary className="cursor-pointer text-[11px] font-semibold text-[#456654]">Compare with original brief</summary>
+            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-5 text-[#334e42]">{draft.inputProcessing.originalDescription}</pre>
+          </details>}
         </details>
       )}
       {draft.helpGuide && (

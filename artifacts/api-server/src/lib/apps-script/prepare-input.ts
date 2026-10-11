@@ -7,6 +7,8 @@ const CHUNK_BYTES = 16000;
 const MESSAGE_OVERHEAD = 512;
 
 export interface InputProcessing {
+  originalDescription?: string;
+  confirmed?: boolean;
   originalCharacters: number;
   originalReferenceCharacters: number;
   condensed: boolean;
@@ -93,6 +95,7 @@ export async function prepareGenerationInput(description: string, references: st
   const upperBound = inputTokenUpperBound(preparedDescription, preparedReferences);
   if (upperBound > GENERATION_INPUT_BUDGET) throw new Error("The prepared brief exceeded the generation input budget.");
   const inputProcessing: InputProcessing = {
+    originalDescription: description,
     originalCharacters: description.length,
     originalReferenceCharacters: references.length,
     condensed: preparedDescription !== description || preparedReferences !== references,
@@ -102,4 +105,28 @@ export async function prepareGenerationInput(description: string, references: st
     preparedDescription,
   };
   return { description: preparedDescription, references: preparedReferences, inputProcessing };
+}
+
+export type PreparedGenerationInput = Awaited<ReturnType<typeof prepareGenerationInput>>;
+
+// Confirmation never invokes the summarizer: the exact edited requirements
+// either fit with the already prepared references or fail explicitly.
+export function confirmGenerationInput(prepared: PreparedGenerationInput, description: string): PreparedGenerationInput {
+  if (description.trim().length < 10 || description.length > MAX_DESCRIPTION_CHARACTERS) {
+    throw new Error(`Confirmed requirements must contain 10–${MAX_DESCRIPTION_CHARACTERS.toLocaleString()} characters.`);
+  }
+  const upperBound = inputTokenUpperBound(description, prepared.references);
+  if (upperBound > GENERATION_INPUT_BUDGET) {
+    throw new Error("The edited requirements exceed the generation input budget. Shorten them before confirming; no code was generated.");
+  }
+  return {
+    description,
+    references: prepared.references,
+    inputProcessing: {
+      ...prepared.inputProcessing,
+      confirmed: true,
+      inputTokenUpperBound: upperBound,
+      preparedDescription: description,
+    },
+  };
 }
