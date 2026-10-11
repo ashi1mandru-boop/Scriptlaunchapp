@@ -8,6 +8,38 @@
 import * as zod from 'zod';
 
 
+/**
+ * Counts new saved projects, not version updates or deployment attempts. Missing dates default to today in timeZone. Ranges are limited to 3660 days.
+ * @summary Daily private project creation counts for an inclusive calendar-date range
+ */
+export const getProjectAnalyticsQueryStartDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getProjectAnalyticsQueryEndDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getProjectAnalyticsQueryTimeZoneDefault = `UTC`;
+
+export const GetProjectAnalyticsQueryParams = zod.object({
+  "startDate": zod.coerce.string().regex(getProjectAnalyticsQueryStartDateRegExp).optional(),
+  "endDate": zod.coerce.string().regex(getProjectAnalyticsQueryEndDateRegExp).optional(),
+  "timeZone": zod.coerce.string().default(getProjectAnalyticsQueryTimeZoneDefault).describe('IANA timezone used for calendar days.')
+})
+
+export const getProjectAnalyticsResponseTotalCreationsMin = 0;
+
+export const getProjectAnalyticsResponseDailyItemCountMin = 0;
+
+
+
+export const GetProjectAnalyticsResponse = zod.object({
+  "startDate": zod.string(),
+  "endDate": zod.string(),
+  "timeZone": zod.string(),
+  "totalCreations": zod.number().int().min(getProjectAnalyticsResponseTotalCreationsMin),
+  "daily": zod.array(zod.object({
+  "date": zod.string(),
+  "count": zod.number().int().min(getProjectAnalyticsResponseDailyItemCountMin)
+}))
+})
+
+
 
 
 

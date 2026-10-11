@@ -86,6 +86,11 @@ export const test = base.extend<{ api: ApprovalApi }>({
             return route.fulfill({ json: { status: 'ok' } });
           case 'GET /api/projects':
             return route.fulfill({ json: [] });
+          case 'GET /api/projects/analytics': {
+            const startDate = url.searchParams.get('startDate')!;
+            const endDate = url.searchParams.get('endDate')!;
+            return route.fulfill({ json: { startDate, endDate, timeZone: url.searchParams.get('timeZone'), totalCreations: 0, daily: [{ date: startDate, count: 0 }] } });
+          }
           case 'GET /api/apps-script/config':
             return route.fulfill({ json: config });
           case 'POST /api/apps-script/generate': {

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getGetProjectQueryKey, getGetProjectVersionQueryKey, getHealthCheckQueryKey, getListProjectsQueryKey,
+  getGetProjectQueryKey, getGetProjectVersionQueryKey, getHealthCheckQueryKey, getListProjectsQueryKey, getGetProjectAnalyticsQueryKey,
   useDeployAppsScript, useGenerateAppsScript, useGetAppsScriptConfig, useGetProject, useGetProjectVersion,
-  useHealthCheck, useListProjects, useReviewProjectVersion,
+  useHealthCheck, useListProjects, useReviewProjectVersion, useGetProjectAnalytics,
 } from '@workspace/api-client-react';
 import type { AppsScriptDeployment, AppsScriptDraft } from '@workspace/api-client-react';
 import { ArrowRight, ChevronDown, CircleAlert, Database, Globe2, LoaderCircle, LockKeyhole, RefreshCw, ScanEye, ShieldCheck, X } from 'lucide-react';
@@ -12,6 +12,7 @@ import { SourceReview } from '@/components/source-review';
 import { AppPreview } from '@/components/app-preview';
 import { CodeViewer } from '@/components/code-viewer';
 import { ProjectPanel } from '@/components/project-panel';
+import { ProjectAnalyticsPanel } from '@/components/project-analytics';
 import { ReferenceFiles, formatBytes } from '@/components/reference-files';
 import { DeploymentCard } from '@/components/deployment-card';
 import { Mark } from '@/components/brand';
@@ -19,6 +20,10 @@ import { useGoogleAuth } from '@/hooks/use-google-auth';
 
 type Notice = { kind: 'conflict' | 'storage' | 'info'; text: string } | null;
 const SCOPE = 'project-scoped';
+function localToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
 
 function errStatus(error: unknown): number | undefined {
   return typeof error === 'object' && error && 'status' in error ? Number((error as { status: unknown }).status) : undefined;
@@ -34,6 +39,9 @@ export default function Workspace() {
   const config = configQuery.data;
 
   const [epoch, setEpoch] = useState(0);
+  const [startDate, setStartDate] = useState(localToday);
+  const [endDate, setEndDate] = useState(localToday);
+  const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [description, setDescription] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState('');
@@ -72,6 +80,13 @@ export default function Workspace() {
     query: { queryKey: [...scope, ...getListProjectsQueryKey()], enabled: !!token, staleTime: 20_000, refetchOnWindowFocus: true, retry: false },
     request: { headers },
   });
+  const dateValidation = !startDate || !endDate ? 'Select both From Date and To Date.'
+    : startDate > endDate ? 'From Date must be on or before To Date.'
+    : (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1 > 3660 ? 'Choose a range of at most 3,660 days (about 10 years).' : null;
+  const analyticsQuery = useGetProjectAnalytics({ startDate, endDate, timeZone }, {
+    query: { queryKey: [...scope, ...getGetProjectAnalyticsQueryKey({ startDate, endDate, timeZone })], enabled: !!token && !dateValidation, staleTime: 0, refetchOnWindowFocus: true, retry: false },
+    request: { headers },
+  });
   const detailQuery = useGetProject(selectedId ?? '', {
     query: { queryKey: [...scope, ...getGetProjectQueryKey(selectedId ?? '')], enabled: !!token && !!selectedId, staleTime: 15_000, refetchOnWindowFocus: true, retry: false },
     request: { headers },
@@ -104,7 +119,7 @@ export default function Workspace() {
   }, [selectedId]);
 
   // Any 401 from project queries means the token is no longer valid.
-  const queryUnauthorized = [projectsQuery.error, detailQuery.error, versionQuery.error].some((e) => errStatus(e) === 401);
+  const queryUnauthorized = [projectsQuery.error, detailQuery.error, versionQuery.error, analyticsQuery.error].some((e) => errStatus(e) === 401);
   useEffect(() => {
     if (!queryUnauthorized) return;
     setToken(null);
@@ -132,6 +147,7 @@ export default function Workspace() {
 
   function invalidateProject(id?: string | null) {
     void queryClient.invalidateQueries({ queryKey: [...scope, ...getListProjectsQueryKey()] });
+    void queryClient.invalidateQueries({ queryKey: [...scope, ...getGetProjectAnalyticsQueryKey()] });
     if (id) void queryClient.invalidateQueries({ queryKey: [...scope, ...getGetProjectQueryKey(id)] });
   }
 
@@ -322,6 +338,16 @@ export default function Workspace() {
               onSelectProject={selectProject}
               onSelectVersion={selectVersion}
               disabled={busy}
+            />
+
+            <ProjectAnalyticsPanel
+              startDate={startDate} endDate={endDate} timeZone={timeZone}
+              onStartDateChange={setStartDate} onEndDateChange={setEndDate}
+              connected={!!token} data={analyticsQuery.data}
+              loading={analyticsQuery.isFetching}
+              validationError={dateValidation}
+              error={analyticsQuery.isError && errStatus(analyticsQuery.error) !== 401 ? errMessage(analyticsQuery.error) : null}
+              onRetry={() => { void analyticsQuery.refetch(); }}
             />
 
             {notice && (

@@ -43,6 +43,10 @@ test('saved projects load exact versions, update from history, survive reload, a
         maxFileCount: 5, maxFileSizeBytes: 10 * 1024 * 1024, allowedExtensions: ['txt'], oauthScopes: ['openid'],
       } });
       expect(req.headers().authorization).toBe('Bearer workspace-fixture-owner');
+      if (url.pathname === '/api/projects/analytics') return route.fulfill({ json: {
+        startDate: url.searchParams.get('startDate'), endDate: url.searchParams.get('endDate'), timeZone: url.searchParams.get('timeZone'),
+        totalCreations: 0, daily: [{ date: url.searchParams.get('startDate'), count: 0 }],
+      } });
       if (url.pathname === '/api/projects') return route.fulfill({ json: [project] });
       if (url.pathname === `/api/projects/${id}`) return route.fulfill({ json: { project, versions: [...versions.values()].map(({ files: _files, ...summary }) => summary) } });
       const match = url.pathname.match(/\/versions\/(\d+)(\/review)?$/);

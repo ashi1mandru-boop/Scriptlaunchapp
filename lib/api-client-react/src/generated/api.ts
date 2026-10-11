@@ -26,7 +26,9 @@ import type {
   AppsScriptDeployment,
   AppsScriptDraft,
   AppsScriptGenerationInput,
+  GetProjectAnalyticsParams,
   HealthStatus,
+  ProjectAnalytics,
   ProjectDetail,
   ProjectVersion,
   SavedProject
@@ -58,6 +60,91 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetProjectAnalyticsUrl = (params?: GetProjectAnalyticsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/projects/analytics?${stringifiedParams}` : `/api/projects/analytics`
+}
+
+/**
+ * Counts new saved projects, not version updates or deployment attempts. Missing dates default to today in timeZone. Ranges are limited to 3660 days.
+ * @summary Daily private project creation counts for an inclusive calendar-date range
+ */
+export const getProjectAnalytics = async (params?: GetProjectAnalyticsParams, options?: Parameters<typeof customFetch>[1]): Promise<ProjectAnalytics> => {
+
+  return customFetch<ProjectAnalytics>(getGetProjectAnalyticsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectAnalyticsQueryKey = (params?: GetProjectAnalyticsParams,) => {
+    return [
+    `/api/projects/analytics`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetProjectAnalyticsQueryOptions = <TData = Awaited<ReturnType<typeof getProjectAnalytics>>, TError = ErrorType<ApiError | void>>(params?: GetProjectAnalyticsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProjectAnalytics>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectAnalyticsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectAnalytics>>> = ({ signal }) => getProjectAnalytics(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectAnalytics>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetProjectAnalyticsQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectAnalytics>>>
+export type GetProjectAnalyticsQueryError = ErrorType<ApiError | void>
+
+
+/**
+ * @summary Daily private project creation counts for an inclusive calendar-date range
+ */
+
+export function useGetProjectAnalytics<TData = Awaited<ReturnType<typeof getProjectAnalytics>>, TError = ErrorType<ApiError | void>>(
+ params?: GetProjectAnalyticsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProjectAnalytics>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetProjectAnalyticsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListProjectsUrl = () => {
 

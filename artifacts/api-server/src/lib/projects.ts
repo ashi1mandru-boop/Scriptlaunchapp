@@ -36,6 +36,7 @@ export async function projectDatabase() {
         const db = client.db("scriptlaunch");
         await Promise.all([
           db.collection("projects").createIndex({ owner: 1, updatedAt: -1 }),
+          db.collection("projects").createIndex({ owner: 1, createdAt: 1 }),
           db.collection("versions").createIndex({ projectId: 1, version: 1 }, { unique: true }),
         ]);
         return client;

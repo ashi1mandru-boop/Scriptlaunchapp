@@ -5,6 +5,21 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type ProjectAnalyticsDailyItem = {
+  date: string;
+  /** @minimum 0 */
+  count: number;
+};
+
+export interface ProjectAnalytics {
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  /** @minimum 0 */
+  totalCreations: number;
+  daily: ProjectAnalyticsDailyItem[];
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -215,4 +230,19 @@ export interface ProjectVersion {
 export interface ApiError {
   error: string;
 }
+
+export type GetProjectAnalyticsParams = {
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+startDate?: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+endDate?: string;
+/**
+ * IANA timezone used for calendar days.
+ */
+timeZone?: string;
+};
 

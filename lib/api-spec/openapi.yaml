@@ -13,6 +13,34 @@ tags:
   - name: apps-script
     description: Generate and deploy Google Apps Script web apps
 paths:
+  /projects/analytics:
+    get:
+      operationId: getProjectAnalytics
+      tags: [apps-script]
+      summary: Daily private project creation counts for an inclusive calendar-date range
+      description: Counts new saved projects, not version updates or deployment attempts. Missing dates default to today in timeZone. Ranges are limited to 3660 days.
+      security: [{ GoogleAccessToken: [] }]
+      parameters:
+        - { name: startDate, in: query, required: false, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: endDate, in: query, required: false, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: timeZone, in: query, required: false, schema: { type: string, default: UTC }, description: IANA timezone used for calendar days. }
+      responses:
+        "200":
+          description: Owner-scoped totals and daily counts, including zero-creation days
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectAnalytics"
+        "400":
+          description: Invalid dates, timezone or reversed/oversized range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Google authorization required
+        "503":
+          description: Atlas storage unavailable
   /projects:
     get:
       operationId: listProjects
@@ -192,6 +220,22 @@ components:
       scheme: bearer
       bearerFormat: OAuth2 access token
   schemas:
+    ProjectAnalytics:
+      type: object
+      required: [startDate, endDate, timeZone, totalCreations, daily]
+      properties:
+        startDate: { type: string }
+        endDate: { type: string }
+        timeZone: { type: string }
+        totalCreations: { type: integer, minimum: 0 }
+        daily:
+          type: array
+          items:
+            type: object
+            required: [date, count]
+            properties:
+              date: { type: string }
+              count: { type: integer, minimum: 0 }
     HealthStatus:
       type: object
       properties:

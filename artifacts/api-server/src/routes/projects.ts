@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from "express";
-import { GetProjectResponse, GetProjectVersionResponse, ListProjectsResponse, ReviewProjectVersionResponse } from "@workspace/api-zod";
+import { GetProjectResponse, GetProjectVersionResponse, ListProjectsResponse, ReviewProjectVersionResponse, GetProjectAnalyticsResponse } from "@workspace/api-zod";
 import { validateGoogleAccess } from "../lib/apps-script/deploy";
 import { createReviewDraft } from "../lib/apps-script/review";
 import { getOwnedHistory, getOwnedVersion, listOwnedProjects, ProjectError } from "../lib/projects";
+import { analyticsRange, getOwnedProjectAnalytics } from "../lib/project-analytics";
 
 const router = Router();
 function endpoint(action: (owner: string, req: Request, res: Response) => Promise<void>) {
@@ -24,6 +25,10 @@ function endpoint(action: (owner: string, req: Request, res: Response) => Promis
 }
 router.get("/projects", endpoint(async (owner, _req, res) => {
   res.json(ListProjectsResponse.parse(await listOwnedProjects(owner)));
+}));
+router.get("/projects/analytics", endpoint(async (owner, req, res) => {
+  const range = analyticsRange(req.query.startDate, req.query.endDate, req.query.timeZone);
+  res.json(GetProjectAnalyticsResponse.parse(await getOwnedProjectAnalytics(owner, range)));
 }));
 router.get("/projects/:projectId", endpoint(async (owner, req, res) => {
   res.json(GetProjectResponse.parse(await getOwnedHistory(owner, String(req.params.projectId))));
