@@ -100,7 +100,10 @@ async function screenshot(page: Page) {
   throw new Error("A help screenshot exceeded the image budget. Please use a simpler app interface.");
 }
 
-export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], capabilities: { service: string; description: string }[]) {
+export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], capabilities: { service: string; description: string }[], options: { timeoutMs?: number } = {}) {
+  // Callers can tighten, but never extend, the production capture budget.
+  const timeoutMs = options.timeoutMs ?? 60000;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) throw new Error("Invalid help capture deadline.");
   return captureLimit(async (): Promise<GeneratedApp> => {
     const index = app.files.find((file) => file.name === "Index" && file.type === "HTML");
     if (!index) throw new Error("The app has no Index interface to screenshot.");
@@ -115,7 +118,7 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
       args: ["--disable-dev-shm-usage"],
     });
     let timedOut = false;
-    const deadline = setTimeout(() => { timedOut = true; void browser.close(); }, 60000);
+    const deadline = setTimeout(() => { timedOut = true; void browser.close().catch(() => {}); }, timeoutMs);
     deadline.unref();
     try {
       const context = await browser.newContext({
@@ -181,10 +184,10 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
           const control = await visibleControl(page, action.selector, "Screenshot preparation control");
           if (action.kind === "fill") {
             const safeInput = await control.evaluate((element) => {
-              const input = element as unknown as { tagName: string; type?: string; name?: string; id?: string };
+              const input = element as unknown as { tagName: string; type?: string; name?: string; id?: string; autocomplete?: string };
               return ["INPUT", "TEXTAREA"].includes(input.tagName) &&
                 !["password", "file", "hidden"].includes(input.type ?? "") &&
-                !/password|credential|token|secret/i.test(`${input.name ?? ""} ${input.id ?? ""}`);
+                !/password|credential|token|secret|api[-_]?key/i.test(`${input.name ?? ""} ${input.id ?? ""} ${input.autocomplete ?? ""}`);
             });
             if (!safeInput) throw new Error("Screenshot examples cannot fill credential or file inputs.");
             try { await control.fill(action.value!); }

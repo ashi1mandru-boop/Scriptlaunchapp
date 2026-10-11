@@ -26,3 +26,9 @@ Run live screenshot smoke checks through a production-style bundle rather than d
 **Why:** Direct TSX live checks reported browser script errors in the capture harness, while the same fixture and real-provider repair passed when bundled like the API server. Browser-evaluated callbacks must be tested in the deployed compilation environment.
 
 **How to apply:** Prefer the bundled API test runner and explicitly bundled live smoke checks when diagnosing capture regressions; do not infer a generated-app defect solely from a direct TSX run.
+
+Treat blocked form navigation as a fail-closed capture outcome, not a reason to relax screenshot isolation.
+
+**Why:** Chromium enforces `form-action 'none'`, but a generated form submission can leave Playwright waiting for navigation even though no request reaches the destination.
+
+**How to apply:** Keep a bounded capture deadline and assert that attempted submission produces no network writes or completed guide. Test ordinary blocked fetch/resource requests separately from navigation attempts.
