@@ -1,6 +1,7 @@
 import type { ProjectAnalytics } from '@workspace/api-client-react';
 import { BarChart3, CalendarDays, CircleAlert, LockKeyhole, RefreshCw } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { DailyProjectProgress, type DailyProjectProgressProps } from './daily-project-progress';
 
 interface ProjectAnalyticsPanelProps {
   startDate: string;
@@ -14,6 +15,7 @@ interface ProjectAnalyticsPanelProps {
   error: string | null;
   onRetry: () => void;
   validationError: string | null;
+  todayProgress: DailyProjectProgressProps;
 }
 
 // Parse YYYY-MM-DD as a calendar date without timezone shifting (UTC noon, formatted in UTC).
@@ -71,6 +73,8 @@ export function ProjectAnalyticsPanel(props: ProjectAnalyticsPanelProps) {
           <p className="text-[11px] text-[#88958d]">Each new saved project counts once. New versions are updates, not creations.</p>
         </div>
       </div>
+
+      <DailyProjectProgress {...props.todayProgress} />
 
       <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2">
         <div className="min-w-0">

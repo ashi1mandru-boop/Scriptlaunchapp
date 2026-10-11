@@ -43,6 +43,64 @@ test('today defaults, inclusive auto-refresh, zero days, invalid ranges and stor
   fail = false;
   await page.getByTestId('button-retry-analytics').click();
   await expect(page.getByTestId('analytics-total')).toHaveText('2');
+  await expect(page.getByTestId('analytics-today')).toContainText('Daily target: 50');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('daily target shows 5 of 50 and 45 remaining independently of filters, with no daily creation block', async ({ page, api }) => {
+  expect(api.deploymentRequests).toHaveLength(0);
+  let todayCreated = 5;
+  let unavailable = false;
+  await page.route('**/api/projects/analytics?*', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const startDate = params.get('startDate')!, endDate = params.get('endDate')!, timeZone = params.get('timeZone')!;
+    if (unavailable && startDate === endDate && startDate === '2026-10-10') {
+      return route.fulfill({ status: 503, json: { error: 'Today’s counts could not be loaded.' } });
+    }
+    const count = startDate === endDate ? todayCreated : 7;
+    return route.fulfill({ json: { startDate, endDate, timeZone, totalCreations: count, daily: [{ date: startDate, count }] } });
+  });
+  await page.reload();
+  await page.getByTestId('button-google-authorize').click();
+  const created = page.getByTestId('analytics-today-created'), remaining = page.getByTestId('analytics-today-remaining');
+  await expect(created).toHaveText('5');
+  await expect(remaining).toHaveText('45');
+  await expect(page.getByTestId('analytics-daily-progress')).toHaveText('5 of 50 projects created today');
+  await expect(page.getByRole('progressbar', { name: 'Daily project target' })).toHaveAttribute('aria-valuenow', '5');
+
+  await page.getByTestId('analytics-from-date').fill('2026-10-08');
+  await expect(page.getByTestId('analytics-total')).toHaveText('7');
+  await expect(created).toHaveText('5');
+  await expect(remaining).toHaveText('45');
+  await page.getByTestId('analytics-to-date').fill('2026-10-07');
+  await expect(page.getByTestId('analytics-error')).toContainText('From Date must be');
+  await expect(created).toHaveText('5');
+
+  todayCreated = 0;
+  await page.clock.runFor(60_001);
+  await expect(created).toHaveText('0');
+  await expect(remaining).toHaveText('50');
+  todayCreated = 51;
+  await page.clock.runFor(60_001);
+  await expect(created).toHaveText('51');
+  await expect(remaining).toHaveText('0');
+  await expect(page.getByTestId('analytics-today')).toContainText('Daily target reached. You can still create more projects.');
+  await page.getByTestId('input-project-description').fill('Create a small example inventory project.');
+  await expect(page.getByTestId('button-generate')).toBeEnabled();
+
+  unavailable = true;
+  await page.clock.runFor(60_001);
+  await expect(page.getByTestId('analytics-today-error')).toContainText('Today’s counts could not be loaded');
+  await expect(created).toHaveCount(0);
+  unavailable = false;
+  todayCreated = 6;
+  await page.getByTestId('button-retry-today').click();
+  await expect(created).toHaveText('6');
+  await expect(remaining).toHaveText('44');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.getByTestId('button-google-authorize').click();
+  await expect(created).toHaveCount(0);
+  await expect(remaining).toHaveCount(0);
 });

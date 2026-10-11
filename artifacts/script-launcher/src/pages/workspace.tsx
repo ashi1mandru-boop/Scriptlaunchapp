@@ -40,6 +40,7 @@ export default function Workspace() {
   const config = configQuery.data;
 
   const [epoch, setEpoch] = useState(0);
+  const [today, setToday] = useState(localToday);
   const [startDate, setStartDate] = useState(localToday);
   const [endDate, setEndDate] = useState(localToday);
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
@@ -94,6 +95,21 @@ export default function Workspace() {
     query: { queryKey: [...scope, ...getGetProjectAnalyticsQueryKey({ startDate, endDate, timeZone })], enabled: !!token && !dateValidation, staleTime: 0, refetchOnWindowFocus: true, retry: false },
     request: { headers },
   });
+  const todayQuery = useGetProjectAnalytics({ startDate: today, endDate: today, timeZone }, {
+    query: { queryKey: [...scope, ...getGetProjectAnalyticsQueryKey({ startDate: today, endDate: today, timeZone })], enabled: !!token, staleTime: 0, refetchOnWindowFocus: true, refetchInterval: 60_000, retry: false },
+    request: { headers },
+  });
+  useEffect(() => {
+    const updateToday = () => setToday(localToday());
+    const interval = window.setInterval(updateToday, 60_000);
+    window.addEventListener('focus', updateToday);
+    document.addEventListener('visibilitychange', updateToday);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', updateToday);
+      document.removeEventListener('visibilitychange', updateToday);
+    };
+  }, []);
   const detailQuery = useGetProject(selectedId ?? '', {
     query: { queryKey: [...scope, ...getGetProjectQueryKey(selectedId ?? '')], enabled: !!token && !!selectedId, staleTime: 15_000, refetchOnWindowFocus: true, retry: false },
     request: { headers },
@@ -126,7 +142,7 @@ export default function Workspace() {
   }, [selectedId]);
 
   // Any 401 from project queries means the token is no longer valid.
-  const queryUnauthorized = [projectsQuery.error, detailQuery.error, versionQuery.error, analyticsQuery.error].some((e) => errStatus(e) === 401);
+  const queryUnauthorized = [projectsQuery.error, detailQuery.error, versionQuery.error, analyticsQuery.error, todayQuery.error].some((e) => errStatus(e) === 401);
   useEffect(() => {
     if (!queryUnauthorized) return;
     setToken(null);
@@ -384,6 +400,12 @@ export default function Workspace() {
               validationError={dateValidation}
               error={analyticsQuery.isError && errStatus(analyticsQuery.error) !== 401 ? errMessage(analyticsQuery.error) : null}
               onRetry={() => { void analyticsQuery.refetch(); }}
+              todayProgress={{
+                date: today, timeZone, connected: !!token, data: todayQuery.data,
+                loading: todayQuery.isFetching,
+                error: todayQuery.isError && errStatus(todayQuery.error) !== 401 ? errMessage(todayQuery.error) : null,
+                onRetry: () => { void todayQuery.refetch(); },
+              }}
             />
 
             {notice && (
