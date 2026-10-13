@@ -7,6 +7,7 @@ import { attachScreenshotHelp } from "./capture-help";
 import { collectGenerationResponse } from "./generation-response";
 import type { InputPreparation } from "./prepare-compact-input";
 import { attachManageProject, projectSourceContext } from "./project-context";
+import { attachSheetStorage, isPublicApp, PUBLIC_MANIFEST } from "./sheet-storage";
 
 export interface GeneratedApp {
   projectId?: string;
@@ -42,7 +43,12 @@ export function describeCapabilities(files: GeneratedApp["files"]) {
     { pattern: /\bPropertiesService\b/, service: "Stored app data", description: "May persist values in Google Apps Script properties after the app runs." },
     { pattern: /\bScriptApp\b/, service: "Script automation", description: "May manage triggers or run background actions; inspect the code for their purpose." },
   ];
-  return services.filter((item) => item.pattern.test(source)).map(({ service, description }) => ({ service, description }));
+  const capabilities = services.filter((item) => item.pattern.test(source)).map(({ service, description }) => ({ service, description }));
+  if (isPublicApp({ files })) capabilities.unshift({
+    service: "Public demo and public spreadsheet",
+    description: "Anyone can use this app without Google sign-in. It runs with the deploying owner's permissions. Anyone with the data-sheet link can view all stored records; direct sheet editing stays restricted. Use demo data only. The owner must authorize initializeProjectData once before sharing.",
+  });
+  return capabilities;
 }
 
 export function generationReferences(references: string, base?: GeneratedApp) {
@@ -79,16 +85,21 @@ export async function generateApp(description: string, references: string, proje
     throw new Error("Claude returned an incomplete app.");
   }
   const names = new Set<string>();
+  const useSheets = !base || isPublicApp(base) || base.files.some(file => file.name === "ScriptLaunchData");
+  if (useSheets && candidate.files.length > 7) throw new Error("The app must leave room for its reviewed Google Sheets storage helper.");
   const files = candidate.files.map((file: unknown): GeneratedApp["files"][number] => {
     if (!file || typeof file !== "object") throw new Error("Invalid generated file.");
     const item = file as Record<string, unknown>;
-    if (typeof item.name !== "string" || item.name === "appsscript" || !/^[A-Za-z][A-Za-z0-9_-]{0,60}$/.test(item.name) || names.has(item.name) ||
+    if (typeof item.name !== "string" || item.name === "appsscript" || (useSheets && item.name === "ScriptLaunchData") || !/^[A-Za-z][A-Za-z0-9_-]{0,60}$/.test(item.name) || names.has(item.name) ||
         (item.type !== "SERVER_JS" && item.type !== "HTML") || typeof item.source !== "string" || !item.source.trim() ||
         item.source.length > 150000) throw new Error("Invalid generated file.");
     if (/\b(?:eval|ScriptApp\.getOAuthToken)\b/.test(item.source)) {
       throw new Error("The generated app requested dynamic execution or OAuth-token access. Try a project without those capabilities.");
     }
     if (item.type === "SERVER_JS") {
+      if (useSheets && /\b(?:SpreadsheetApp|DriveApp|Drive|GmailApp|MailApp|CalendarApp|DocumentApp|FormApp|SlidesApp|ContactsApp|ScriptApp|UrlFetchApp|Session|PropertiesService|initializeProjectData|getProjectDataSheetLink)\b/.test(item.source)) {
+        throw new Error("Public demos must use the dedicated ScriptLaunchData storage API, not direct account services. Please generate again without broader Google integrations.");
+      }
       try { new Script(item.source); }
       catch { throw new Error(`The generated ${item.name} script contains a syntax error. Please try again.`); }
     }
@@ -99,12 +110,14 @@ export async function generateApp(description: string, references: string, proje
       !files.some((file) => file.name === "Index" && file.type === "HTML")) {
     throw new Error("The generated app is missing its web-app entry point.");
   }
-  const app: GeneratedApp = {
+  let app: GeneratedApp = {
     title: candidate.title.trim().slice(0, 80) || "ScriptLaunch app",
-    files: [...files, { name: "appsscript", type: "JSON", source: JSON.stringify(PRIVATE_MANIFEST, null, 2) }],
+    files: [...files, { name: "appsscript", type: "JSON", source: JSON.stringify(useSheets ? PUBLIC_MANIFEST : PRIVATE_MANIFEST, null, 2) }],
     inputProcessing: prepared.inputProcessing,
   };
-  return attachHelpWithRecovery(projectId ? attachManageProject(app, projectId) : app, candidate.guideSteps, describeCapabilities(files), async (input) => {
+  if (projectId) app = attachManageProject(app, projectId);
+  if (useSheets) app = attachSheetStorage(app);
+  return attachHelpWithRecovery(app, candidate.guideSteps, describeCapabilities(app.files), async (input) => {
     const [message] = await batchProcess([input], (content) => {
       signal?.throwIfAborted();
       return client.messages.create({

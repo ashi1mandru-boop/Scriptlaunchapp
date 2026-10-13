@@ -36,6 +36,7 @@ export const mockDeployment: AppsScriptDeployment = {
 };
 
 export interface ApprovalApi {
+  publicDemo?: boolean;
   preparations: AppsScriptPreparedRequirements[];
   preparationRequests: Request[];
   prepareStatuses: number[];
@@ -128,6 +129,12 @@ export const test = base.extend<{ api: ApprovalApi }>({
             const status = api.generateStatuses.shift() ?? 200;
             if (status !== 200) return route.fulfill({ status, json: { error: 'Generation unavailable. Your requirements are unchanged.' } });
             const draft = makeDraft(api.generated.length + 1);
+            if (api.publicDemo) {
+              draft.files.find(file => file.name === 'appsscript')!.source = JSON.stringify({
+                webapp: { access: 'ANYONE_ANONYMOUS', executeAs: 'USER_DEPLOYING' },
+              });
+              draft.capabilities.unshift({ service: 'Public demo and public spreadsheet', description: 'Anyone can use the demo without Google sign-in. Anyone with the sheet link can view all stored records.' });
+            }
             const preparation = api.preparations.find((p) => p.preparationToken === multipartField(request, 'preparationToken'));
             if (preparation) {
               const confirmedDescription = multipartField(request, 'confirmedDescription')!;
@@ -145,7 +152,7 @@ export const test = base.extend<{ api: ApprovalApi }>({
             const status = api.deployStatuses.shift() ?? 200;
             return route.fulfill({
               status,
-              json: status === 200 ? mockDeployment : { error: 'Google authorization failed. Reconnect and try again.' },
+              json: status === 200 ? { ...mockDeployment, ...(api.publicDemo ? { publicDemo: true } : {}) } : { error: 'Google authorization failed. Reconnect and try again.' },
             });
           }
           default:

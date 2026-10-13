@@ -223,7 +223,7 @@ paths:
       operationId: deployAppsScript
       tags: [apps-script]
       summary: Deploy explicitly approved generated sources
-      description: Verifies the signed, unmodified source bundle and explicit approval before creating an owner-only Google project. Does not regenerate code.
+      description: Verifies the signed, unmodified source bundle and explicit approval before deploying with the reviewed sharing policy. New projects are anonymous public demos running as the deploying owner. Does not regenerate code.
       security:
         - GoogleAccessToken: []
       requestBody:
@@ -402,7 +402,11 @@ components:
       type: object
       properties:
         storageWarning:
+          description: Google deployment succeeded but project history could not be updated
           type: string
+        publicDemo:
+          type: boolean
+          description: Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors
         scriptId:
           type: string
         deploymentId:

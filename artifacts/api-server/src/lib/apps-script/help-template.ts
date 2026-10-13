@@ -119,7 +119,7 @@ nx.onclick=function(){if(last)fin=true;else i++;render(1)};
 nav.appendChild(b);nav.appendChild(nx);
 }
 panel.appendChild(nav);
-panel.appendChild(el("p","note","Screenshots are safe local preview captures and show no live Google data. This guide never starts sign-in or runs app actions; you choose when to authorize."));
+panel.appendChild(el("p","note","Screenshots are safe local preview captures and show no live Google data. This guide never starts Google sign-in or runs app actions. Follow the first step for this app's access and setup requirements."));
 if(focus&&h)h.focus();
 }
 function setOpen(v,f){

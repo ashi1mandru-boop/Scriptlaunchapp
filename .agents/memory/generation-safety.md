@@ -3,11 +3,11 @@ name: Generated app sharing
 description: Default sharing and authorization policy for generated Apps Script apps.
 ---
 
-Keep newly generated apps private to their owner unless the user explicitly requests wider sharing. Use the accessing user's identity rather than giving visitors the deploying owner's permissions.
+New projects default to public demos, running as the deploying owner, with data sheets viewable by anyone with their link. Existing private deployments must not be silently widened.
 
-**Why:** Reference documents may contain sensitive data, and generated behavior has not been independently audited. Automatically public, owner-executed deployments could expose both data and account capabilities.
+**Why:** The user explicitly chose “Make new apps public by default” and “Anyone with the link can view” after being warned about owner-run permissions and public-data exposure. Existing project data may be sensitive and this choice applied to new projects.
 
-**How to apply:** Preserve these defaults when changing generation or deployment behavior; any sharing controls should make the audience and execution identity explicit.
+**How to apply:** Explain public data and owner execution at review, keep visitors away from unrelated account services, use project-specific Sheets, and retain explicit source approval. Never claim the deploying owner can skip Google's initial authorization or organizational sharing restrictions.
 
 The user wants demo visitors to open generated apps without Google sign-in, and wants Google Sheet links so users can review where project data is stored.
 

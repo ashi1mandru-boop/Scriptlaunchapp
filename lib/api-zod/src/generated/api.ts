@@ -50,7 +50,8 @@ export const ListProjectsResponseItem = zod.object({
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
   "deployment": zod.object({
-  "storageWarning": zod.string().optional(),
+  "storageWarning": zod.string().optional().describe('Google deployment succeeded but project history could not be updated'),
+  "publicDemo": zod.boolean().optional().describe('Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors'),
   "scriptId": zod.string(),
   "deploymentId": zod.string(),
   "webAppUrl": zod.string().url(),
@@ -78,7 +79,8 @@ export const GetProjectResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
   "deployment": zod.object({
-  "storageWarning": zod.string().optional(),
+  "storageWarning": zod.string().optional().describe('Google deployment succeeded but project history could not be updated'),
+  "publicDemo": zod.boolean().optional().describe('Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors'),
   "scriptId": zod.string(),
   "deploymentId": zod.string(),
   "webAppUrl": zod.string().url(),
@@ -93,7 +95,8 @@ export const GetProjectResponse = zod.object({
   "description": zod.string(),
   "baseVersion": zod.number().int().min(1).optional(),
   "deployment": zod.object({
-  "storageWarning": zod.string().optional(),
+  "storageWarning": zod.string().optional().describe('Google deployment succeeded but project history could not be updated'),
+  "publicDemo": zod.boolean().optional().describe('Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors'),
   "scriptId": zod.string(),
   "deploymentId": zod.string(),
   "webAppUrl": zod.string().url(),
@@ -182,7 +185,8 @@ export const GetProjectVersionResponse = zod.object({
   "outputTokensPerResponse": zod.literal(8192)
 }).optional(),
   "deployment": zod.object({
-  "storageWarning": zod.string().optional(),
+  "storageWarning": zod.string().optional().describe('Google deployment succeeded but project history could not be updated'),
+  "publicDemo": zod.boolean().optional().describe('Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors'),
   "scriptId": zod.string(),
   "deploymentId": zod.string(),
   "webAppUrl": zod.string().url(),
@@ -479,7 +483,7 @@ export const GenerateAppsScriptResponse = zod.object({
 
 
 /**
- * Verifies the signed, unmodified source bundle and explicit approval before creating an owner-only Google project. Does not regenerate code.
+ * Verifies the signed, unmodified source bundle and explicit approval before deploying with the reviewed sharing policy. New projects are anonymous public demos running as the deploying owner. Does not regenerate code.
  * @summary Deploy explicitly approved generated sources
  */
 
@@ -565,7 +569,8 @@ export const DeployAppsScriptBody = zod.object({
 })
 
 export const DeployAppsScriptResponse = zod.object({
-  "storageWarning": zod.string().optional(),
+  "storageWarning": zod.string().optional().describe('Google deployment succeeded but project history could not be updated'),
+  "publicDemo": zod.boolean().optional().describe('Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors'),
   "scriptId": zod.string(),
   "deploymentId": zod.string(),
   "webAppUrl": zod.string().url(),

@@ -1,4 +1,5 @@
 import type { GeneratedApp } from "./generate";
+import { stripSheetLink } from "./sheet-storage";
 
 const MANAGE_START = "<!-- scriptlaunch:manage:start -->";
 const MANAGE_END = "<!-- scriptlaunch:manage:end -->";
@@ -25,12 +26,12 @@ export function attachManageProject(app: GeneratedApp, projectId: string): Gener
 // Screenshots and previous launcher-owned helpers are rebuilt for every update.
 // Do not send hundreds of KB of embedded JPEGs back through the model.
 export function stripOrchestratorHelp(source: string) {
-  return source.replace(/<!-- scriptlaunch:manage:start -->[\s\S]*?<!-- scriptlaunch:manage:end -->/g, "")
+  return stripSheetLink(source).replace(/<!-- scriptlaunch:manage:start -->[\s\S]*?<!-- scriptlaunch:manage:end -->/g, "")
     .replace(/<sl-help-guide\b[^>]*><\/sl-help-guide>\s*<script\b[^>]*id=["']sl-help-data["'][^>]*>[\s\S]*?<\/script>\s*<script>[\s\S]*?<\/script>/gi, "");
 }
 
 export function projectSourceContext(app: GeneratedApp) {
-  return app.files.filter((file) => file.type !== "JSON").map((file) =>
+  return app.files.filter((file) => file.type !== "JSON" && file.name !== "ScriptLaunchData").map((file) =>
     `FILE ${file.name} (${file.type})\n${stripOrchestratorHelp(file.source).replace(/data:image\/[a-z+.-]+;base64,[A-Za-z0-9+/=]+/gi, "[embedded image omitted from AI input]")}`,
   ).join("\n\n");
 }

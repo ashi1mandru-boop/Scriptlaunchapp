@@ -1,6 +1,7 @@
 import { google } from "googleapis";
 import type { GeneratedApp } from "./generate";
 import { OAUTH_SCOPES } from "./constants";
+import { isPublicApp } from "./sheet-storage";
 
 export async function validateGoogleAccess(accessToken: string) {
   const auth = new google.auth.OAuth2();
@@ -28,7 +29,7 @@ export async function deployGeneratedApp(auth: InstanceType<typeof google.auth.O
     await script.projects.updateContent({
       scriptId,
       requestBody: {
-        // Deploy exactly the reviewed bundle, including the owner-only manifest.
+        // Deploy exactly the reviewed bundle, including its reviewed sharing policy.
         files: app.files,
       },
     });
@@ -51,7 +52,7 @@ export async function deployGeneratedApp(auth: InstanceType<typeof google.auth.O
     const deploymentId = deployment.data.deploymentId ?? existing?.deploymentId;
     const webAppUrl = deployment.data.entryPoints?.find((entry) => entry.webApp?.url)?.webApp?.url ?? existing?.webAppUrl;
     if (!deploymentId || !webAppUrl) throw new Error("Google did not return a web-app deployment URL.");
-    return { scriptId, deploymentId, webAppUrl, editorUrl, title: app.title };
+    return { scriptId, deploymentId, webAppUrl, editorUrl, title: app.title, ...(isPublicApp(app) ? { publicDemo: true } : {}) };
   } catch (error) {
     throw new Error(`${existing ? "Project update" : "Project created, but deployment"} failed: ${error instanceof Error ? error.message : "Google API error"}. You can inspect the project at ${editorUrl}`);
   }

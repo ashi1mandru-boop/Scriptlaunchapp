@@ -20,6 +20,10 @@ function formatExpiry(value: string) {
 }
 
 export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDiscard, deploying, canDeploy, expired }: SourceReviewProps) {
+  const publicDemo = draft.files.some(file => {
+    if (file.name !== 'appsscript' || file.type !== 'JSON') return false;
+    try { const manifest = JSON.parse(file.source); return manifest.webapp?.access === 'ANYONE_ANONYMOUS' && manifest.webapp?.executeAs === 'USER_DEPLOYING'; } catch { return false; }
+  });
   const [showSource, setShowSource] = useState(false);
   const panelId = useId();
   const enabled = canDeploy && approved && !expired && !deploying;
@@ -30,7 +34,7 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
       <h3 id={`${panelId}-title`} className="mt-1 break-words font-[Manrope] text-[18px] font-bold tracking-[-.04em] text-[#244237]">{draft.title}</h3>
       <p className="mt-2 text-[12px] leading-5 text-[#62766c]">
         {draft.projectId && draft.version ? `These sources are saved as version ${draft.version} of this project. This review approval is temporary and separate: nothing has been created or changed in Google yet, and it deploys only if you approve it below.` : 'This review is temporary. Nothing has been created in Google yet. It deploys to your account only if you approve it below.'}
-        By default the web app runs as, and is accessible only to, you (owner-only, executing as the accessing user).
+        {publicDemo ? ' This is a public demo: anyone can use it without Google sign-in, running with your Google permissions. Anyone with the sheet link can view all saved records. Use demo data only; do not enter sensitive information.' : ' This version is owner-only, executing as the accessing user. Existing private projects are not automatically made public.'}
       </p>
 
       {draft.inputProcessing && (
@@ -53,7 +57,7 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
       )}
       {draft.helpGuide && (
         <div data-testid="help-guide-summary" className="mt-3 rounded-lg bg-[#edf3ed] p-3 text-[11px] leading-5 text-[#385246]">
-          Included in this app: {draft.helpGuide.stepCount}-step help banner with {draft.helpGuide.screenshotCount} real screenshots and Google authorization instructions.
+          Included in this app: {draft.helpGuide.stepCount}-step popup help guide with {draft.helpGuide.screenshotCount} real screenshots and {publicDemo ? 'one-time owner setup instructions' : 'Google authorization instructions'}.
           {' '}Images were captured in an isolated local preview, without live Google data or account credentials. They are embedded in the reviewed source bundle, not uploaded publicly.
         </div>
       )}

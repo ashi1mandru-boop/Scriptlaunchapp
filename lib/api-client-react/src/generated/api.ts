@@ -784,7 +784,7 @@ export const getDeployAppsScriptUrl = () => {
 }
 
 /**
- * Verifies the signed, unmodified source bundle and explicit approval before creating an owner-only Google project. Does not regenerate code.
+ * Verifies the signed, unmodified source bundle and explicit approval before deploying with the reviewed sharing policy. New projects are anonymous public demos running as the deploying owner. Does not regenerate code.
  * @summary Deploy explicitly approved generated sources
  */
 export const deployAppsScript = async (appsScriptApprovalInput: AppsScriptApprovalInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDeployment> => {

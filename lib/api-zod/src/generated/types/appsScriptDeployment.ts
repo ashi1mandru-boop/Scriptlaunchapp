@@ -7,7 +7,10 @@
  */
 
 export interface AppsScriptDeployment {
+  /** Google deployment succeeded but project history could not be updated */
   storageWarning?: string;
+  /** Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors */
+  publicDemo?: boolean;
   scriptId: string;
   deploymentId: string;
   webAppUrl: string;
