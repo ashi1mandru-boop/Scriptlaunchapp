@@ -3,9 +3,9 @@ name: Generated-app help
 description: User expectations and privacy decisions for generated-app walkthroughs.
 ---
 
-The user wants help inside every generated app, with app-specific numbered instructions, an image for each step, Next/Back navigation, and authentication instructions. Open the guide in a popup instead of expanding it inline; keep a compact help entry point on the app page. It is not merely a tutorial for ScriptLaunch itself.
+The user wants help inside every generated app, with app-specific numbered instructions, an image for each step, Next/Back navigation, and authentication instructions. Open the guide in a popup instead of expanding it inline. Use a small floating Help button that takes no space in the app layout, not an inline banner with a title and description. It is not merely a tutorial for ScriptLaunch itself.
 
-**Why:** The user explicitly selected “Users of every generated app” when asked where the guide should appear, then requested a popup after seeing the inline guide occupy the mobile app page.
+**Why:** The user explicitly selected “Users of every generated app,” then requested a popup. They subsequently showed the remaining banner taking up a column alongside a generated form and asked why it still consumed extra space.
 
 **How to apply:** Preserve this distinction when changing onboarding. Use actual screenshots of the generated interface, not stock illustrations or fabricated feature results.
 

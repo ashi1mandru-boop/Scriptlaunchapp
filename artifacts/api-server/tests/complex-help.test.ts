@@ -214,6 +214,23 @@ test("complex guide remains responsive with mouse, keyboard, completion, close a
       await page.goto("https://guide.invalid/");
       const guide = page.locator("sl-help-guide");
       const toggle = guide.locator(".bar button");
+      assert.equal(await guide.evaluate(el => getComputedStyle(el).position), "fixed", "Help must not be an app flex/grid item");
+      assert.equal(await toggle.textContent(), "Help");
+      assert.equal(await guide.locator(".bar h2, .bar p").count(), 0, "No space-consuming help banner");
+      const layout = await guide.evaluate(el => {
+        const style = document.createElement("style");
+        style.textContent = "body{display:flex!important}body>sl-help-guide{position:relative;width:300px;margin:24px;padding:20px}";
+        document.head.appendChild(style);
+        const parent = el.parentNode!, next = el.nextSibling;
+        const rectangles = () => Array.from(document.body.children).filter(node => node !== el).map(node => node.getBoundingClientRect().toJSON());
+        const withHelp = rectangles();
+        parent.removeChild(el);
+        const withoutHelp = rectangles();
+        parent.insertBefore(el, next);
+        style.remove();
+        return { withHelp, withoutHelp };
+      });
+      assert.deepEqual(layout.withHelp, layout.withoutHelp, "Help cannot push app content aside, including in a flex layout");
       assert.equal(await toggle.getAttribute("aria-expanded"), "false");
       assert.equal(await guide.getByRole("dialog").count(), 0);
       const bannerHeight = (await guide.locator(".banner").boundingBox())!.height;

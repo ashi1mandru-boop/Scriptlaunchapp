@@ -28,12 +28,10 @@ function clip(value: unknown, max: number): string {
 }
 
 const CSS = `
-:host{all:initial;display:block;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#1f2a37;margin:0 0 12px}
+:host{all:initial;position:fixed!important;right:max(12px,env(safe-area-inset-right))!important;bottom:max(12px,env(safe-area-inset-bottom))!important;z-index:2147483000!important;display:block!important;width:max-content!important;max-width:calc(100vw - 24px)!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#1f2a37}
 *{box-sizing:border-box}
-.banner{background:#f1f6f4;border:1px solid #b9d3cb;border-left:5px solid #1f6f5c;border-radius:10px;overflow:hidden}
-.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 14px}
-.bar h2{margin:0;font-size:15px;font-weight:700;color:#14463a}
-.bar p{margin:2px 0 0;font-size:13px;color:#4a5b57}
+.bar{display:block}
+.bar button{border-radius:999px;min-height:44px;padding:8px 18px;box-shadow:0 3px 12px #0003}
 button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid #1f6f5c;padding:7px 14px;min-height:40px;background:#fff;color:#14463a}
 button.primary{background:#1f6f5c;color:#fff}
 button:disabled{opacity:.45;cursor:not-allowed}
@@ -78,12 +76,10 @@ if(this._r)return;this._r=1;
 var root=this.attachShadow({mode:"open"}),self=this,i=0,open=false,fin=false,previousOverflow="";
 var st=document.createElement("style");st.textContent=data.css;root.appendChild(st);
 var wrap=el("section","banner");wrap.setAttribute("aria-label","Help guide");
-var bar=el("div","bar"),hd=el("div");
-hd.appendChild(el("h2","","Help guide: "+T));
-hd.appendChild(el("p","","A short walkthrough for first-time use and Google authorization."));
-var tog=el("button","primary","Show help");tog.type="button";
+var bar=el("div","bar");
+var tog=el("button","primary","Help");tog.type="button";tog.setAttribute("aria-label","Show help");
 tog.setAttribute("aria-expanded","false");tog.setAttribute("aria-controls","help-popup");tog.setAttribute("aria-haspopup","dialog");
-bar.appendChild(hd);bar.appendChild(tog);
+bar.appendChild(tog);
 var popup=el("dialog","popup");popup.id="help-popup";popup.setAttribute("aria-labelledby","popup-title");
 var header=el("div","popup-head"),title=el("h2","","Help guide: "+T);title.id="popup-title";
 var dismiss=el("button","","Close help");dismiss.type="button";dismiss.onclick=function(){setOpen(false,1)};
@@ -106,7 +102,7 @@ live.setAttribute("role","status");panel.appendChild(live);
 var h,nav=el("div","nav");
 if(fin){
 var box=el("div","done-box");h=el("h3","","You have finished the guide");h.tabIndex=-1;
-box.appendChild(h);box.appendChild(el("p","txt","You can reopen this help any time from the banner."));
+box.appendChild(h);box.appendChild(el("p","txt","You can reopen this guide any time with the Help button."));
 panel.appendChild(box);
 var rs=el("button","","Restart guide");rs.type="button";rs.onclick=function(){i=0;fin=false;render(1)};
 var cl=el("button","primary","Return to app");cl.type="button";cl.onclick=function(){setOpen(false,1)};
@@ -128,7 +124,7 @@ if(focus&&h)h.focus();
 }
 function setOpen(v,f){
 if(v===open)return;
-open=v;panel.hidden=!v;tog.textContent=fin?"Reopen help":"Show help";tog.setAttribute("aria-expanded",String(v));
+open=v;panel.hidden=!v;tog.setAttribute("aria-label",fin?"Reopen help":"Show help");tog.setAttribute("aria-expanded",String(v));
 if(v){
 render(0);previousOverflow=document.documentElement.style.overflow;document.documentElement.style.overflow="hidden";
 popup.showModal();var heading=panel.querySelector("h3");if(heading)heading.focus();
