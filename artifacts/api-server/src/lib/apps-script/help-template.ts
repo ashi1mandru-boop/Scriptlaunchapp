@@ -28,7 +28,7 @@ function clip(value: unknown, max: number): string {
 }
 
 const CSS = `
-:host{all:initial;position:fixed!important;right:max(12px,env(safe-area-inset-right))!important;bottom:max(12px,env(safe-area-inset-bottom))!important;z-index:2147483000!important;display:block!important;width:max-content!important;max-width:calc(100vw - 24px)!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#1f2a37}
+:host{all:initial;position:fixed!important;right:max(12px,env(safe-area-inset-right))!important;top:max(12px,env(safe-area-inset-top))!important;bottom:auto!important;z-index:2147483000!important;display:block!important;width:max-content!important;max-width:calc(100vw - 24px)!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#1f2a37}
 *{box-sizing:border-box}
 .bar{display:block}
 .bar button{border-radius:999px;min-height:44px;padding:8px 18px;box-shadow:0 3px 12px #0003}

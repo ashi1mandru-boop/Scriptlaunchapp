@@ -216,6 +216,9 @@ test("complex guide remains responsive with mouse, keyboard, completion, close a
       const toggle = guide.locator(".bar button");
       assert.equal(await guide.evaluate(el => getComputedStyle(el).position), "fixed", "Help must not be an app flex/grid item");
       assert.equal(await toggle.textContent(), "Help");
+      const helpPosition = (await toggle.boundingBox())!;
+      assert.ok(helpPosition.y >= 0 && helpPosition.y <= 24, "Help stays at the top, not the bottom");
+      assert.ok(helpPosition.x > width / 2 && helpPosition.x + helpPosition.width <= width, "Help stays in the top-right corner");
       assert.equal(await guide.locator(".bar h2, .bar p").count(), 0, "No space-consuming help banner");
       const layout = await guide.evaluate(el => {
         const style = document.createElement("style");

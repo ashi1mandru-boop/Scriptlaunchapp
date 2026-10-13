@@ -14,3 +14,17 @@ mtime_ms = 1791644452692
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b9be9cb1-14ff-4874-a141-a26744674c43/7c1264d6-3b4f-4291-b780-b933107de331/80766af1-9869-4f69-bec1-36ff31e35bbb"
 storage_version_token = "1791644461116235"
 content_type = "text/plain"
+
+[[outputs]]
+id = "1L4KIKfD5hV_a0fZoq_oa"
+uri = "file://generated-artifacts/help-preview/help-top-right.png"
+type = "image"
+title = "Help button — top-right corner"
+description = "Example preview using the updated help component. The small Help button opens the popup without taking space in the form layout."
+logical_id = "5d5b5a80-09a1-420c-90fb-ae91380488e8"
+content_hash = "sha256:282b4c2a8cf62c466609509e150c145657bb9f21d5082b3dd282c6b4f0a9e29a"
+size = 31326
+mtime_ms = 1791892919264
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b9be9cb1-14ff-4874-a141-a26744674c43/5d5b5a80-09a1-420c-90fb-ae91380488e8/581a1bb2-e27f-4ae3-9b10-7ff39ca62fe2"
+storage_version_token = "1791892963021458"
+content_type = "image/png"
