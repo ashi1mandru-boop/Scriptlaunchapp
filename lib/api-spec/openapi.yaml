@@ -161,6 +161,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Another account operation is running. Retry-After gives seconds before retrying.
+        "429":
+          description: Five successful preparations in the hourly window. Failed attempts do not count. Retry-After gives seconds until reset.
+        "504":
+          description: Preparation compute deadline exceeded. No project was saved or deployed.
         "401":
           description: Authorization required
         "502":
@@ -194,6 +200,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Another account operation is running, or the saved project changed. Operation conflicts include Retry-After.
+        "429":
+          description: Five successful generations in the hourly window. Failed attempts do not count. Retry-After gives seconds until reset.
+        "504":
+          description: Generation compute deadline exceeded. No project was saved or deployed.
         "401":
           description: Google authorization is missing or expired
           content:
@@ -233,6 +245,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Another account operation is running. Retry-After gives seconds before retrying.
         "401":
           description: Google authorization is missing or expired
           content:

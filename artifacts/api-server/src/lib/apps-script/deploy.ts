@@ -18,7 +18,9 @@ export async function validateGoogleAccess(accessToken: string) {
 }
 
 export async function deployGeneratedApp(auth: InstanceType<typeof google.auth.OAuth2>, app: GeneratedApp, existing?: { scriptId: string; deploymentId: string; webAppUrl: string }) {
-  const script = google.script({ version: "v1", auth });
+  // Bound transport stalls without releasing an account lock midway through
+  // Google writes or blindly retrying a potentially successful write.
+  const script = google.script({ version: "v1", auth, timeout: 60000, retry: false });
   const scriptId = existing?.scriptId ?? (await script.projects.create({ requestBody: { title: app.title } })).data.scriptId;
   if (!scriptId) throw new Error("Google did not return a project ID.");
   const editorUrl = `https://script.google.com/home/projects/${encodeURIComponent(scriptId)}/edit`;

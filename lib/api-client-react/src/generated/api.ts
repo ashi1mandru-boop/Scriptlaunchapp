@@ -729,7 +729,7 @@ if(appsScriptGenerationInput.files !== undefined) {
 
 export const getGenerateAppsScriptMutationKey = () => ['generateAppsScript'] as const;
 
-export const getGenerateAppsScriptMutationOptions = <TError = ErrorType<ApiError>,
+export const getGenerateAppsScriptMutationOptions = <TError = ErrorType<ApiError | void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAppsScript>>, TError,GenerateAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof generateAppsScript>>, TError,GenerateAppsScriptMutationVariables, TContext> => {
 
@@ -758,13 +758,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type GenerateAppsScriptMutationResult = NonNullable<Awaited<ReturnType<typeof generateAppsScript>>>
     export type GenerateAppsScriptMutationBody = BodyType<AppsScriptGenerationInput>
-    export type GenerateAppsScriptMutationError = ErrorType<ApiError>
+    export type GenerateAppsScriptMutationError = ErrorType<ApiError | void>
     export type GenerateAppsScriptMutationVariables = {data: BodyType<AppsScriptGenerationInput>}
 
     /**
  * @summary Generate sources for review without creating a Google project
  */
-export const useGenerateAppsScript = <TError = ErrorType<ApiError>,
+export const useGenerateAppsScript = <TError = ErrorType<ApiError | void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAppsScript>>, TError,GenerateAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof generateAppsScript>>,
@@ -818,7 +818,7 @@ return customFetch<AppsScriptDeployment>(getDeployAppsScriptUrl(),
 
 export const getDeployAppsScriptMutationKey = () => ['deployAppsScript'] as const;
 
-export const getDeployAppsScriptMutationOptions = <TError = ErrorType<ApiError>,
+export const getDeployAppsScriptMutationOptions = <TError = ErrorType<ApiError | void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deployAppsScript>>, TError,DeployAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deployAppsScript>>, TError,DeployAppsScriptMutationVariables, TContext> => {
 
@@ -847,13 +847,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DeployAppsScriptMutationResult = NonNullable<Awaited<ReturnType<typeof deployAppsScript>>>
     export type DeployAppsScriptMutationBody = BodyType<AppsScriptApprovalInput>
-    export type DeployAppsScriptMutationError = ErrorType<ApiError>
+    export type DeployAppsScriptMutationError = ErrorType<ApiError | void>
     export type DeployAppsScriptMutationVariables = {data: BodyType<AppsScriptApprovalInput>}
 
     /**
  * @summary Deploy explicitly approved generated sources
  */
-export const useDeployAppsScript = <TError = ErrorType<ApiError>,
+export const useDeployAppsScript = <TError = ErrorType<ApiError | void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deployAppsScript>>, TError,DeployAppsScriptMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof deployAppsScript>>,

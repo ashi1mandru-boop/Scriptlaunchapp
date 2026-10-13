@@ -100,11 +100,12 @@ async function screenshot(page: Page) {
   throw new Error("A help screenshot exceeded the image budget. Please use a simpler app interface.");
 }
 
-export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], capabilities: { service: string; description: string }[], options: { timeoutMs?: number } = {}) {
+export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], capabilities: { service: string; description: string }[], options: { timeoutMs?: number; signal?: AbortSignal } = {}) {
   // Callers can tighten, but never extend, the production capture budget.
   const timeoutMs = options.timeoutMs ?? 60000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) throw new Error("Invalid help capture deadline.");
   return captureLimit(async (): Promise<GeneratedApp> => {
+    options.signal?.throwIfAborted();
     const index = app.files.find((file) => file.name === "Index" && file.type === "HTML");
     if (!index) throw new Error("The app has no Index interface to screenshot.");
     let executablePath: string;
@@ -120,7 +121,10 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
     let timedOut = false;
     const deadline = setTimeout(() => { timedOut = true; void browser.close().catch(() => {}); }, timeoutMs);
     deadline.unref();
+    const abortCapture = () => { void browser.close().catch(() => {}); };
+    options.signal?.addEventListener("abort", abortCapture, { once: true });
     try {
+      options.signal?.throwIfAborted();
       const context = await browser.newContext({
         viewport: { width: 900, height: 640 }, deviceScaleFactor: 1,
         serviceWorkers: "block", acceptDownloads: false,
@@ -224,6 +228,7 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
         `Help screenshot capture failed: ${error instanceof Error ? error.message : "browser error"}`);
     } finally {
       clearTimeout(deadline);
+      options.signal?.removeEventListener("abort", abortCapture);
       await browser.close();
     }
   });

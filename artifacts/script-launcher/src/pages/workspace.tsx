@@ -185,6 +185,9 @@ export default function Workspace() {
 
   function handleApiError(error: unknown, projectId?: string | null, fromReview = false) {
     const status = errStatus(error);
+    // Operation conflicts are not stale-project conflicts. Keep the original
+    // actionable busy message instead of claiming project history changed.
+    if (status === 409 && typeof error === 'object' && error && 'headers' in error && (error.headers as Headers)?.get?.('Retry-After')) return;
     if (status === 401) { setToken(null); setAuthMessage('Google rejected the session. Reconnect and try again; your description is still here.'); }
     else if (status === 409 && fromReview) { invalidateProject(projectId); setNotice({ kind: 'conflict', text: 'This version was already sent to Google, so it cannot be re-approved. Request a change to create a new version instead.' }); }
     else if (status === 409) { invalidateProject(projectId); setNotice({ kind: 'conflict', text: 'This project changed in another session. History has been refreshed. Review the latest version, then submit your change again.' }); }

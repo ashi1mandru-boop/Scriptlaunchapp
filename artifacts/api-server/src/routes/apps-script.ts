@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import multer from "multer";
 import { DeployAppsScriptBody, DeployAppsScriptResponse, GenerateAppsScriptBody, GenerateAppsScriptResponse, GetAppsScriptConfigResponse, PrepareAppsScriptBody, PrepareAppsScriptResponse } from "@workspace/api-zod";
 import { ALLOWED_EXTENSIONS, MAX_FILE_COUNT, MAX_FILE_SIZE, OAUTH_SCOPES } from "../lib/apps-script/constants";
@@ -10,11 +10,16 @@ import { createReviewDraft, validateReviewDraft, consumeReviewDraft } from "../l
 import { MAX_DESCRIPTION_CHARACTERS, GENERATION_INPUT_BUDGET, prepareGenerationInput, type PreparedGenerationInput } from "../lib/apps-script/prepare-input";
 import { createPreparedRequirements, resolvePreparedRequirements } from "../lib/apps-script/prepared-requirements";
 import { claimProjectDeployment, finishProjectDeployment, getOwnedProject, getOwnedVersion, projectDatabase, projectFailure, ProjectError, saveProjectVersion } from "../lib/projects";
+import { AccountOperations, OperationError } from "../lib/apps-script/operation-guard";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILE_COUNT, fields: 6, fieldSize: 1000000 } });
-const active = new Set<string>();
-const usage = new Map<string, { count: number; preparations: number; until: number }>();
+const operations = new AccountOperations();
+function operationFailure(req: Request, res: Response, error: OperationError) {
+  req.log.warn({ failureKind: error.code, retryAfterSeconds: error.retryAfterSeconds }, "Apps Script operation blocked or timed out");
+  if (error.retryAfterSeconds) res.setHeader("Retry-After", error.retryAfterSeconds);
+  res.status(error.status).json({ error: error.message });
+}
 
 router.get("/apps-script/config", (_req, res) => {
   res.json(GetAppsScriptConfigResponse.parse({
@@ -63,51 +68,59 @@ router.post(["/apps-script/generate", "/apps-script/prepare"], (req, res, next) 
   try { auth = await validateGoogleAccess(accessToken); }
   catch { res.status(401).json({ error: "Google authorization is invalid, expired, or missing permissions. Reconnect Google and try again." }); return; }
   const key = createHash("sha256").update(auth.owner).digest("hex");
-  const now = Date.now();
-  for (const [id, item] of usage) if (item.until < now) usage.delete(id);
-  const quota = usage.get(key) ?? { count: 0, preparations: 0, until: now + 3600000 };
-  if (active.has(key) || (preparing ? quota.preparations : quota.count) >= 5) { res.status(400).json({ error: `Preparation, generation, or deployment is already running, or this account has reached its hourly ${preparing ? "preparation" : "generation"} limit. Please wait before trying again.` }); return; }
-  active.add(key);
+  let operation;
+  try { operation = operations.acquire(key, preparing ? "preparation" : "generation"); }
+  catch (error) { if (error instanceof OperationError) { operationFailure(req, res, error); return; } throw error; }
+  let success = false;
   try {
-    const persistent = Boolean(process.env.MONGODB_URI);
-    if (input.data.projectId && !persistent) throw new ProjectError(503, "Saved project storage is not configured.");
-    // Fail before consuming AI credits when Atlas cannot save the resulting app.
-    if (persistent) await projectDatabase();
-    let base;
-    if (input.data.projectId) {
-      if (!input.data.baseVersion || !input.data.expectedVersion) throw new ProjectError(400, "Choose a base version and reload the project history before updating.");
-      const project = await getOwnedProject(auth.owner, input.data.projectId);
-      if (project.latestVersion !== input.data.expectedVersion || project.deployingVersion) throw new ProjectError(409, "This project changed or is deploying. Reload the history before updating.");
-      base = await getOwnedVersion(auth.owner, input.data.projectId, input.data.baseVersion);
-    } else if (input.data.baseVersion || input.data.expectedVersion) {
-      throw new ProjectError(400, "A base version requires a selected project.");
-    }
-    let confirmedInput: PreparedGenerationInput | undefined;
-    if (preparationToken !== undefined) {
-      try { confirmedInput = resolvePreparedRequirements(auth.owner, preparationToken, input.data.description, confirmedDescription, Date.now(), input.data); }
-      catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : "Invalid requirements preparation." }); return; }
-    }
-    let references;
-    try { references = confirmedInput?.references ?? await parseReferenceFiles(Array.isArray(req.files) ? req.files : []); }
-    catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : "Unable to parse uploads." }); return; }
-    if (preparing) quota.preparations++;
-    else quota.count++;
-    usage.set(key, quota);
-    if (preparing) {
-      const prepared = await prepareGenerationInput(input.data.description, generationReferences(references, base));
-      res.json(PrepareAppsScriptResponse.parse(createPreparedRequirements(auth.owner, prepared, Date.now(), input.data)));
+    const result = await operation.run(async (signal) => {
+      const persistent = Boolean(process.env.MONGODB_URI);
+      if (input.data.projectId && !persistent) throw new ProjectError(503, "Saved project storage is not configured.");
+      // Fail before consuming AI credits when Atlas cannot save the resulting app.
+      if (persistent) await projectDatabase();
+      let base;
+      if (input.data.projectId) {
+        if (!input.data.baseVersion || !input.data.expectedVersion) throw new ProjectError(400, "Choose a base version and reload the project history before updating.");
+        const project = await getOwnedProject(auth.owner, input.data.projectId);
+        if (project.latestVersion !== input.data.expectedVersion || project.deployingVersion) throw new ProjectError(409, "This project changed or is deploying. Reload the history before updating.");
+        base = await getOwnedVersion(auth.owner, input.data.projectId, input.data.baseVersion);
+      } else if (input.data.baseVersion || input.data.expectedVersion) {
+        throw new ProjectError(400, "A base version requires a selected project.");
+      }
+      let confirmedInput: PreparedGenerationInput | undefined;
+      if (preparationToken !== undefined) {
+        try { confirmedInput = resolvePreparedRequirements(auth.owner, preparationToken, input.data.description, confirmedDescription, Date.now(), input.data); }
+        catch (error) { throw new ProjectError(400, error instanceof Error ? error.message : "Invalid requirements preparation."); }
+      }
+      let references;
+      try { references = confirmedInput?.references ?? await parseReferenceFiles(Array.isArray(req.files) ? req.files : []); }
+      catch (error) { throw new ProjectError(400, error instanceof Error ? error.message : "Unable to parse uploads."); }
+      signal.throwIfAborted();
+      if (preparing) {
+        const prepared = await prepareGenerationInput(input.data.description, generationReferences(references, base), undefined, signal);
+        return { prepared };
+      }
+      const projectId = persistent ? (input.data.projectId ?? randomUUID()) : undefined;
+      const app = await generateApp(input.data.description, references, projectId, base, confirmedInput, signal);
+      return { app, projectId };
+    });
+    if ("prepared" in result && result.prepared) {
+      res.json(PrepareAppsScriptResponse.parse(createPreparedRequirements(auth.owner, result.prepared, Date.now(), input.data)));
+      success = true;
       return;
     }
-    const projectId = persistent ? (input.data.projectId ?? randomUUID()) : undefined;
-    const app = await generateApp(input.data.description, references, projectId, base, confirmedInput);
-    const saved = projectId ? await saveProjectVersion(auth.owner, projectId, input.data.description, app, input.data.expectedVersion, input.data.baseVersion) : app;
+    if (!("app" in result) || !result.app) throw new Error("Generation produced no app.");
+    // The deadline applies to compute only: timed-out work cannot reach this save.
+    const saved = result.projectId ? await saveProjectVersion(auth.owner, result.projectId, input.data.description, result.app, input.data.expectedVersion, input.data.baseVersion) : result.app;
     res.json(GenerateAppsScriptResponse.parse(createReviewDraft(auth.owner, saved)));
+    success = true;
   } catch (error) {
+    if (error instanceof OperationError) { operationFailure(req, res, error); return; }
     const storageError = projectFailure(error);
     const message = error instanceof Error ? error.message : "Generation failed.";
-    req.log.warn("Apps Script generation failed");
+    req.log.warn({ failureKind: error instanceof Error ? error.name : "UnknownError", providerStatus: typeof error === "object" && error && "status" in error && typeof error.status === "number" ? error.status : undefined }, "Apps Script generation failed");
     res.status(storageError?.status ?? 502).json({ error: storageError?.message ?? `Generation failed: ${message}` });
-  } finally { active.delete(key); }
+  } finally { operation.finish(success); }
 });
 
 router.post("/apps-script/deploy", async (req, res): Promise<void> => {
@@ -125,8 +138,9 @@ router.post("/apps-script/deploy", async (req, res): Promise<void> => {
   try { validateReviewDraft(access.owner, draft); }
   catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : "Invalid source review." }); return; }
   const key = createHash("sha256").update(access.owner).digest("hex");
-  if (active.has(key)) { res.status(400).json({ error: "Generation or deployment is already running. Please wait." }); return; }
-  active.add(key);
+  let operation;
+  try { operation = operations.acquire(key, "deployment"); }
+  catch (error) { if (error instanceof OperationError) { operationFailure(req, res, error); return; } throw error; }
   // Consume before any Google write; a failed partial deployment must not silently
   // create duplicate projects when the browser retries.
   let claimed = false;
@@ -158,7 +172,7 @@ router.post("/apps-script/deploy", async (req, res): Promise<void> => {
     req.log.warn("Apps Script deployment failed");
     const storageError = projectFailure(error);
     res.status(storageError?.status ?? 502).json({ error: storageError?.message ?? `${error instanceof Error ? error.message : "Google deployment failed."} Generate a new version before another deployment attempt.` });
-  } finally { active.delete(key); }
+  } finally { operation.finish(googleSucceeded); }
 });
 
 export default router;
