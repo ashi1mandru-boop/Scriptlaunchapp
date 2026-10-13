@@ -215,8 +215,20 @@ test("complex guide remains responsive with mouse, keyboard, completion, close a
       const guide = page.locator("sl-help-guide");
       const toggle = guide.locator(".bar button");
       assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      assert.equal(await guide.getByRole("dialog").count(), 0);
+      const bannerHeight = (await guide.locator(".banner").boundingBox())!.height;
       await toggle.click();
       assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      assert.equal(await guide.getByRole("dialog").isVisible(), true);
+      assert.equal(await guide.locator("dialog").evaluate(el => el.matches(":modal")), true);
+      assert.equal((await guide.locator(".banner").boundingBox())!.height, bannerHeight, "Help must not expand the app layout");
+      const popupBounds = (await guide.getByRole("dialog").boundingBox())!;
+      assert.ok(popupBounds.x >= 0 && popupBounds.x + popupBounds.width <= width);
+      assert.ok(popupBounds.y >= 0 && popupBounds.y + popupBounds.height <= 844);
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
+      await guide.locator(".nav button").last().focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await guide.locator(".popup-head button").evaluate(el => el.matches(":focus")), true, "Tab stays inside the popup");
       assert.equal(await guide.getByRole("button", { name: "Back", exact: true }).isDisabled(), true);
       for (let i = 0; i < 6; i++) {
         assert.equal(await guide.getByRole("status").textContent(), `Step ${i + 1} of 6`);
@@ -249,8 +261,14 @@ test("complex guide remains responsive with mouse, keyboard, completion, close a
       await guide.getByRole("button", { name: "Restart guide", exact: true }).click();
       assert.equal(await guide.getByRole("status").textContent(), "Step 1 of 6");
       await guide.getByRole("heading", { level: 3 }).press("Escape");
+      assert.equal(await guide.getByRole("dialog").count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
       assert.equal(await guide.locator("#panel").isVisible(), false);
       assert.equal(await guide.getByRole("button", { name: "Show help", exact: true }).evaluate(el => el.matches(":focus")), true);
+      await toggle.click();
+      await page.mouse.click(1, 1);
+      assert.equal(await guide.getByRole("dialog").count(), 0, "Tapping outside closes the popup");
+      assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
       assert.equal(await page.locator("#row").isHidden(), true, "Guide navigation must not replay preview app actions");
     }
   } finally { await browser.close(); }

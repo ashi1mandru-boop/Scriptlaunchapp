@@ -40,6 +40,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 button:focus-visible{outline:3px solid #e0a526;outline-offset:2px}
 .panel{padding:0 14px 14px;border-top:1px solid #cfe1da;background:#fff}
 .panel[hidden]{display:none}
+.popup{position:fixed;inset:0;margin:auto;width:calc(100% - 32px);max-width:980px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);padding:0;border:1px solid #b9d3cb;border-radius:14px;background:#fff;color:#1f2a37;box-shadow:0 24px 80px #0005;overflow:auto;overscroll-behavior:contain;font:inherit}
+.popup::backdrop{background:rgba(12,29,24,.65)}
+.popup-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#f1f6f4;border-radius:13px 13px 0 0}
+.popup-head h2{margin:0;font-size:16px;color:#14463a;overflow-wrap:anywhere}
+.popup-head button{flex-shrink:0}
 ol.dots{display:flex;gap:6px;list-style:none;padding:0;margin:14px 0 6px;flex-wrap:wrap}
 ol.dots li{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;border:2px solid #b9d3cb;color:#4a5b57;background:#fff}
 ol.dots li.done{background:#d5e9e2}
@@ -55,7 +60,7 @@ figcaption{font-size:13px;color:#4a5b57;margin-top:4px}
 .nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .note{font-size:12px;color:#5b6a66;margin:12px 0 0}
 .done-box{padding:14px 0}
-@media(max-width:640px){.step{grid-template-columns:1fr}.nav button,.bar button{flex:1 1 auto}}
+@media(max-width:640px){.step{grid-template-columns:1fr}.nav button,.bar button{flex:1 1 auto}.popup{width:calc(100% - 20px);max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px)}}
 @media(prefers-reduced-motion:no-preference){.panel{animation:f .15s ease-out}@keyframes f{from{opacity:0}to{opacity:1}}}
 `;
 
@@ -70,17 +75,25 @@ Guide.prototype.constructor=Guide;
 Object.setPrototypeOf(Guide,HTMLElement);
 Guide.prototype.connectedCallback=function(){
 if(this._r)return;this._r=1;
-var root=this.attachShadow({mode:"open"}),self=this,i=0,open=false,fin=false;
+var root=this.attachShadow({mode:"open"}),self=this,i=0,open=false,fin=false,previousOverflow="";
 var st=document.createElement("style");st.textContent=data.css;root.appendChild(st);
 var wrap=el("section","banner");wrap.setAttribute("aria-label","Help guide");
 var bar=el("div","bar"),hd=el("div");
 hd.appendChild(el("h2","","Help guide: "+T));
 hd.appendChild(el("p","","A short walkthrough for first-time use and Google authorization."));
 var tog=el("button","primary","Show help");tog.type="button";
-tog.setAttribute("aria-expanded","false");tog.setAttribute("aria-controls","panel");
+tog.setAttribute("aria-expanded","false");tog.setAttribute("aria-controls","help-popup");tog.setAttribute("aria-haspopup","dialog");
 bar.appendChild(hd);bar.appendChild(tog);
+var popup=el("dialog","popup");popup.id="help-popup";popup.setAttribute("aria-labelledby","popup-title");
+var header=el("div","popup-head"),title=el("h2","","Help guide: "+T);title.id="popup-title";
+var dismiss=el("button","","Close help");dismiss.type="button";dismiss.onclick=function(){setOpen(false,1)};
+header.appendChild(title);header.appendChild(dismiss);
 var panel=el("div","panel");panel.id="panel";panel.hidden=true;
-wrap.appendChild(bar);wrap.appendChild(panel);root.appendChild(wrap);
+popup.appendChild(header);popup.appendChild(panel);
+wrap.appendChild(bar);root.appendChild(wrap);root.appendChild(popup);
+popup.addEventListener("cancel",function(e){e.preventDefault();setOpen(false,1)});
+popup.addEventListener("close",function(){if(open)setOpen(false,1)});
+popup.addEventListener("click",function(e){if(e.target!==popup)return;var r=popup.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setOpen(false,1)});
 function render(focus){
 panel.textContent="";
 if(!D.length){panel.appendChild(el("p","txt","No help steps are available."));return}
@@ -96,7 +109,7 @@ var box=el("div","done-box");h=el("h3","","You have finished the guide");h.tabIn
 box.appendChild(h);box.appendChild(el("p","txt","You can reopen this help any time from the banner."));
 panel.appendChild(box);
 var rs=el("button","","Restart guide");rs.type="button";rs.onclick=function(){i=0;fin=false;render(1)};
-var cl=el("button","primary","Close help");cl.type="button";cl.onclick=function(){setOpen(false,1)};
+var cl=el("button","primary","Return to app");cl.type="button";cl.onclick=function(){setOpen(false,1)};
 nav.appendChild(rs);nav.appendChild(cl);
 }else{
 var s=D[i],g=el("div","step"),tx=el("div"),fg=el("figure");
@@ -113,17 +126,32 @@ panel.appendChild(nav);
 panel.appendChild(el("p","note","Screenshots are safe local preview captures and show no live Google data. This guide never starts sign-in or runs app actions; you choose when to authorize."));
 if(focus&&h)h.focus();
 }
-function setOpen(v,f){open=v;panel.hidden=!v;tog.textContent=v?"Hide help":(fin?"Reopen help":"Show help");
-tog.setAttribute("aria-expanded",String(v));if(v)render(0);if(!v&&f)tog.focus()}
+function setOpen(v,f){
+if(v===open)return;
+open=v;panel.hidden=!v;tog.textContent=fin?"Reopen help":"Show help";tog.setAttribute("aria-expanded",String(v));
+if(v){
+render(0);previousOverflow=document.documentElement.style.overflow;document.documentElement.style.overflow="hidden";
+popup.showModal();var heading=panel.querySelector("h3");if(heading)heading.focus();
+}else{
+if(popup.open)popup.close();document.documentElement.style.overflow=previousOverflow;if(f)tog.focus();
+}}
+this._close=function(){setOpen(false,0)};
 tog.onclick=function(){setOpen(!open,0)};
 root.addEventListener("keydown",function(e){
-if(e.key==="Escape"&&open){setOpen(false,1);return}
+if(e.key==="Escape"&&open){e.preventDefault();setOpen(false,1);return}
+if(e.key==="Tab"&&open){
+var buttons=popup.querySelectorAll("button:not([disabled])"),first=buttons[0],last=buttons[buttons.length-1],active=root.activeElement;
+if(e.shiftKey&&(active===first||active&&active.tagName==="H3")){e.preventDefault();last.focus()}
+else if(!e.shiftKey&&active===last){e.preventDefault();first.focus()}
+return;
+}
 if(!open||fin)return;
 var t=e.target;if(t&&t.tagName==="BUTTON"&&e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
 if(e.key==="ArrowRight"&&i<D.length-1){i++;render(1)}
 else if(e.key==="ArrowLeft"&&i>0){i--;render(1)}
 });
 };
+Guide.prototype.disconnectedCallback=function(){if(this._close)this._close()};
 customElements.define("sl-help-guide",Guide);
 })();`;
 
