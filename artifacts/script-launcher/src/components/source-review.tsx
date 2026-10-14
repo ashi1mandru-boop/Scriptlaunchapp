@@ -20,6 +20,7 @@ function formatExpiry(value: string) {
 }
 
 export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDiscard, deploying, canDeploy, expired }: SourceReviewProps) {
+  const editableSheet = draft.files.some(file => file.name === 'ScriptLaunchData' && /\brole:\s*["']writer["']/.test(file.source));
   const publicDemo = draft.files.some(file => {
     if (file.name !== 'appsscript' || file.type !== 'JSON') return false;
     try { const manifest = JSON.parse(file.source); return manifest.webapp?.access === 'ANYONE_ANONYMOUS' && manifest.webapp?.executeAs === 'USER_DEPLOYING'; } catch { return false; }
@@ -34,7 +35,7 @@ export function SourceReview({ draft, approved, onApprovedChange, onDeploy, onDi
       <h3 id={`${panelId}-title`} className="mt-1 break-words font-[Manrope] text-[18px] font-bold tracking-[-.04em] text-[#244237]">{draft.title}</h3>
       <p className="mt-2 text-[12px] leading-5 text-[#62766c]">
         {draft.projectId && draft.version ? `These sources are saved as version ${draft.version} of this project. This review approval is temporary and separate: nothing has been created or changed in Google yet, and it deploys only if you approve it below.` : 'This review is temporary. Nothing has been created in Google yet. It deploys to your account only if you approve it below.'}
-        {publicDemo ? ' This is a public demo: anyone can use it without Google sign-in, running with your Google permissions. Anyone with the sheet link can view all saved records. Use demo data only; do not enter sensitive information.' : ' This version is owner-only, executing as the accessing user. Existing private projects are not automatically made public.'}
+        {publicDemo ? ' This is a public demo: anyone can use it without Google sign-in, running with your Google permissions. ' + (editableSheet ? 'New sheets use Anyone with the link → Editor. Anyone with the sheet link can view, edit or delete records. You remain the owner; existing sheets keep their current sharing. ' : 'Anyone with the sheet link can view all saved records. ') + 'Use demo data only; do not enter sensitive information.' : ' This version is owner-only, executing as the accessing user. Existing private projects are not automatically made public.'}
       </p>
 
       {draft.inputProcessing && (

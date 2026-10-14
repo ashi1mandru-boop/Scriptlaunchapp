@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Script, createContext } from "node:vm";
-import { attachSheetStorage, isPublicApp, PUBLIC_MANIFEST, sheetStorageSource, stripSheetLink } from "../src/lib/apps-script/sheet-storage";
+import { attachSheetStorage, hasEditablePublicSheet, isPublicApp, PUBLIC_MANIFEST, sheetStorageSource, stripSheetLink } from "../src/lib/apps-script/sheet-storage";
 import { PRIVATE_MANIFEST, describeCapabilities, type GeneratedApp } from "../src/lib/apps-script/generate";
 import { createReviewDraft, validateReviewDraft } from "../src/lib/apps-script/review";
 import { authenticationInstructions } from "../src/lib/apps-script/capture-help";
@@ -37,7 +37,7 @@ function harness() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => properties.get(key), setProperty: (key: string, value: string) => properties.set(key, value) }) },
     SpreadsheetApp: { create: () => { creates++; return book; }, openById: (id: string) => { assert.equal(id, "project-sheet"); return book; } },
     Drive: { Permissions: { create: (permission: { type: string; role: string; allowFileDiscovery: boolean }, id: string) => {
-      assert.equal(permission.type, "anyone"); assert.equal(permission.role, "reader");
+      assert.equal(permission.type, "anyone"); assert.equal(permission.role, "writer");
       assert.equal(permission.allowFileDiscovery, false); assert.equal(id, "project-sheet");
       shares++; if (failSharing) throw new Error("Public sharing restricted");
     } } },
@@ -54,7 +54,7 @@ test("public policy supports signed-out visitors, owner execution and limited Sh
   assert.equal(PUBLIC_MANIFEST.dependencies.enabledAdvancedServices[0].serviceId, "drive");
 });
 
-test("spreadsheet data survives helper reload, and add/edit/delete use one dedicated public-view sheet", () => {
+test("spreadsheet data survives helper reload, and add/edit/delete use one dedicated anyone-with-link Editor sheet", () => {
   const h = harness();
   assert.deepEqual(h.counts(), { creates: 0, shares: 0, released: 0 }, "Defining source does not write to Google");
   const id = new Script('ScriptLaunchData.add("Entries", {text:"=IMPORTXML(secret)", amount:17}).id').runInContext(h.context);
@@ -81,6 +81,15 @@ test("failed public sharing remains explicit and retry cannot create duplicate s
   assert.equal(h.counts().creates, 1); assert.equal(h.counts().shares, 2);
 });
 
+test("existing initialized sheets retain their current sharing and are not recreated", () => {
+  const h = harness();
+  h.properties.set("scriptlaunch:data-sheet-id", "project-sheet");
+  h.properties.set("scriptlaunch:data-sheet-public", "yes");
+  new Script("initializeProjectData()").runInContext(h.context);
+  assert.equal(h.counts().creates, 0);
+  assert.equal(h.counts().shares, 0);
+});
+
 test("invalid or missing records fail explicitly, record metadata cannot be overwritten", () => {
   const h = harness();
   assert.throws(() => new Script('ScriptLaunchData.add("../bad", {})').runInContext(h.context), /Invalid data table/);
@@ -102,6 +111,12 @@ test("storage source and sheet link are in the exact signed review, while old pr
   assert.match(index, /Open Google Sheet/); assert.match(index, /getProjectDataSheetLink/);
   assert.equal(stripSheetLink(index), base.files[1].source.replace("</body>", "\n</body>"));
   assert.equal(isPublicApp(app), true);
+  assert.equal(hasEditablePublicSheet(app), true);
+  assert.match(describeCapabilities(app.files)[0].description, /Editor access.*view, edit or delete/);
+  const legacy = structuredClone(app);
+  legacy.files.find(file => file.name === "ScriptLaunchData")!.source = sheetStorageSource("Legacy").replace('role: "writer"', 'role: "reader"');
+  assert.equal(hasEditablePublicSheet(legacy), false);
+  assert.match(describeCapabilities(legacy.files)[0].description, /direct sheet editing stays restricted/);
   const draft = createReviewDraft("owner", app);
   assert.doesNotThrow(() => validateReviewDraft("owner", draft));
   assert.match(describeCapabilities(app.files)[0].description, /Anyone.*without Google sign-in/);
@@ -111,5 +126,7 @@ test("storage source and sheet link are in the exact signed review, while old pr
   assert.equal(isPublicApp(changed), false);
   assert.match(authenticationInstructions([], true), /OWNER.*initializeProjectData/);
   assert.match(authenticationInstructions([], true), /Visitors.*without Google sign-in/);
+  assert.match(authenticationInstructions([], true), /Anyone with the link — Editor/);
+  assert.match(authenticationInstructions([], true, false), /not directly editable/);
   assert.match(authenticationInstructions([]), /private app/);
 });

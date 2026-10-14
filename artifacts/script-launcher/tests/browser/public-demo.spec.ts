@@ -7,7 +7,9 @@ test('public review explains exposure before approval and deployment explains ow
   await expect(review).toBeVisible();
   await expect(review).toContainText('anyone can use it without Google sign-in');
   await expect(review).toContainText('running with your Google permissions');
-  await expect(review).toContainText('Anyone with the sheet link can view all saved records');
+  await expect(review).toContainText('Anyone with the link → Editor');
+  await expect(review).toContainText('Anyone with the sheet link can view, edit or delete records');
+  await expect(review).toContainText('You remain the owner');
   await expect(review).not.toContainText('This version is owner-only');
   await expect(page.getByTestId('button-approve-deploy')).toBeDisabled();
   expect(api.deploymentRequests).toHaveLength(0);
@@ -19,6 +21,8 @@ test('public review explains exposure before approval and deployment explains ow
   await expect(page.getByTestId('public-demo-setup')).toContainText('initializeProjectData');
   await expect(page.getByTestId('public-demo-setup')).toContainText('Visitors then use the app without Google sign-in');
   await expect(page.getByTestId('public-demo-setup')).toContainText('Open Google Sheet');
+  await expect(page.getByTestId('public-demo-setup')).toContainText('Anyone with the link → Editor');
+  await expect(page.getByTestId('public-demo-setup')).toContainText('you remain Owner');
   expect(api.deploymentRequests[0].postDataJSON()).toEqual({ approved: true, draft: api.generated[0] });
   await page.screenshot({ path: testInfo.outputPath('public-deployment-setup.png'), fullPage: true });
 });

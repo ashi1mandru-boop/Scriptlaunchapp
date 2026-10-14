@@ -24,8 +24,8 @@ export function DeploymentCard({ deployment, onNewBuild }: { deployment: AppsScr
         {deployment.publicDemo && (
           <div data-testid="public-demo-setup" className="mb-4 rounded-xl border border-[#e5d0a8] bg-[#fbf2dc] p-3 text-[11px] leading-5 text-[#6f5b33]">
             <strong>One-time owner setup before sharing</strong>
-            <p>Open Apps Script below, select <code>initializeProjectData</code>, click Run, and approve Google permissions. This creates the data sheet and enables anyone-with-link viewing. Visitors then use the app without Google sign-in. The app’s Open Google Sheet button links to the stored data.</p>
-            <p>All demo records are shared and publicly viewable. Do not use sensitive data. Workspace policies may restrict anonymous access or public sheet sharing.</p>
+            <p>Open Apps Script below, select <code>initializeProjectData</code>, click Run, and approve Google permissions. This creates the data sheet with the sharing permissions shown in your approved source. New generated sheets default to Anyone with the link → Editor; you remain Owner. Existing sheets keep their current sharing. Visitors then use the app without Google sign-in. The app’s Open Google Sheet button links to the stored data.</p>
+            <p>Anyone with a new sheet’s link can view, edit or delete its contents. Do not use sensitive data. Workspace policies may restrict anonymous access or public sheet sharing.</p>
           </div>
         )}
         <a data-testid="link-deployed-app" href={deployment.webAppUrl} target="_blank" rel="noreferrer" className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl bg-[#245c4b] px-4 py-3 text-[12px] font-bold text-[#fffaf1] transition hover:bg-[#194b3c]">Open your app <ArrowUpRight size={16} className="shrink-0" /></a>

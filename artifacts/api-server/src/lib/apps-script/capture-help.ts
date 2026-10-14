@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chromium, type Page } from "playwright-core";
 import pLimit from "p-limit";
 import { renderHelpGuide, type HelpGuideStep } from "./help-template";
-import { isPublicApp } from "./sheet-storage";
+import { hasEditablePublicSheet, isPublicApp } from "./sheet-storage";
 import type { GeneratedApp } from "./generate";
 
 export interface CaptureStep {
@@ -74,8 +74,10 @@ function escapeText(text: string) {
   return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 }
 
-export function authenticationInstructions(capabilities: { service: string; description: string }[], publicDemo = false) {
-  if (publicDemo) return "Visitors can open this public demo without Google sign-in. The app runs as its deploying owner. Before sharing, the OWNER must open the Apps Script editor, select initializeProjectData, click Run and approve Google's permissions once. This creates the project's dedicated data sheet and makes it viewable by anyone with its link, not directly editable. Use Open Google Sheet to review stored records. All visitor data is shared and publicly viewable; use demo data only. Never enter passwords, OAuth tokens or sensitive information. If setup fails, ask the owner to check account sharing restrictions and enable the Drive API if using a standard Cloud project. Visitors should not authorize with their own Google account.";
+export function authenticationInstructions(capabilities: { service: string; description: string }[], publicDemo = false, editableSheet = true) {
+  if (publicDemo) return "Visitors can open this public demo without Google sign-in. The app runs as its deploying owner. Before sharing, the OWNER must open the Apps Script editor, select initializeProjectData, click Run and approve Google's permissions once. " + (editableSheet
+    ? "New data sheets use General access: Anyone with the link — Editor. Anyone with the link can view, edit or delete sheet contents; you remain Owner. Existing sheets keep their current sharing. "
+    : "This creates the project's dedicated data sheet and makes it viewable by anyone with its link, not directly editable. ") + "Use Open Google Sheet to review stored records. All visitor data is shared publicly; use demo data only. Never enter passwords, OAuth tokens or sensitive information. If setup fails, ask the owner to check account sharing restrictions and enable the Drive API if using a standard Cloud project. Visitors should not authorize with their own Google account.";
   const services = capabilities.map((c) => c.service).join(", ");
   return `Open the deployed link and sign in directly on Google's page with the account that owns this private app. Other accounts cannot use it by default. ${
     services ? `This app may use ${services}. Google may ask for additional permissions on first use; review them and continue only if you trust the requested access.` :
@@ -83,14 +85,14 @@ export function authenticationInstructions(capabilities: { service: string; desc
   } Never type your Google password or OAuth token into this app. If access is denied, check the signed-in account; if permission is denied, contact the owner rather than widening access.`;
 }
 
-function authenticationPreview(title: string, instruction: string, publicDemo = false) {
+function authenticationPreview(title: string, instruction: string, publicDemo = false, editableSheet = true) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;background:#f3f5ef;font:17px/1.7 system-ui;color:#244237;padding:38px}
 article{max-width:700px;margin:auto;padding:32px;border:1px solid #cddbd0;border-radius:18px;background:white}
 h1{font-size:27px;line-height:1.3}p{margin:16px 0}small{color:#607569}b{color:#245c4b}
 </style></head><body><article><small>${escapeText(title)} · First-time setup</small>
 <h1>${publicDemo ? "Public demo and project data" : "Google account and permissions"}</h1><p>${escapeText(instruction)}</p>
-<p><b>${publicDemo ? "No visitor Google sign-in. Runs as the deploying owner. Data sheet is viewable by link." : "Private by default. Runs as the accessing user."}</b></p>
+<p><b>${publicDemo ? "No visitor Google sign-in. Runs as the deploying owner. " + (editableSheet ? "New sheets: Anyone with the link — Editor." : "Data sheet is viewable by link.") : "Private by default. Runs as the accessing user."}</b></p>
 <small>Authorization checklist—not a Google sign-in screen. ${publicDemo ? "Only the owner performs initial setup on Google's own page." : "Complete sign-in on Google's own page."}</small></article></body></html>`;
 }
 
@@ -162,8 +164,9 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
         Object.defineProperty(globalThis, "google", { value: { script: { run: bridge() } }, writable: false });
       });
       const publicDemo = isPublicApp(app);
-      const instruction = authenticationInstructions(capabilities, publicDemo);
-      previewHtml = authenticationPreview(app.title, instruction, publicDemo);
+      const editableSheet = hasEditablePublicSheet(app);
+      const instruction = authenticationInstructions(capabilities, publicDemo, editableSheet);
+      previewHtml = authenticationPreview(app.title, instruction, publicDemo, editableSheet);
       await page.goto(PREVIEW_URL, { waitUntil: "load", timeout: 5000 });
       const guide: HelpGuideStep[] = [{
         title: publicDemo ? "Public demo and owner setup" : "Sign in and review permissions",

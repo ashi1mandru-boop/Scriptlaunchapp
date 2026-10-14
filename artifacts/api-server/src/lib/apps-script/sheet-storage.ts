@@ -21,6 +21,10 @@ export function isPublicApp(app: Pick<GeneratedApp, "files">) {
   } catch { return false; }
 }
 
+export function hasEditablePublicSheet(app: Pick<GeneratedApp, "files">) {
+  return app.files.some(file => file.name === "ScriptLaunchData" && /\brole:\s*["']writer["']/.test(file.source));
+}
+
 // This source is reviewed and uploaded unchanged. No spreadsheet is created
 // during generation or screenshot capture. The owner authorizes setup once.
 export function sheetStorageSource(title: string) {
@@ -42,7 +46,9 @@ export function sheetStorageSource(title: string) {
         props.setProperty("scriptlaunch:data-sheet-id", id);
       }
       if (props.getProperty("scriptlaunch:data-sheet-public") !== "yes") {
-        Drive.Permissions.create({type: "anyone", role: "reader", allowFileDiscovery: false}, id);
+        // Google Drive calls the "Editor" sharing role "writer".
+        // This adds general access without changing the creator's ownership.
+        Drive.Permissions.create({type: "anyone", role: "writer", allowFileDiscovery: false}, id);
         props.setProperty("scriptlaunch:data-sheet-public", "yes");
       }
       return work(book);
@@ -147,7 +153,7 @@ if(!window.google||!google.script||!google.script.run){control.disabled=true;con
 control.disabled=true;
 google.script.run.withSuccessHandler(function(url){
 if(typeof url!=="string"||!/^https:\\/\\/docs\\.google\\.com\\/spreadsheets\\/d\\/[A-Za-z0-9_-]+(?:\\/|$)/.test(url)){failure();return}
-var a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open Google Sheet";a.title="Anyone with this link can view the project data. Direct editing is restricted.";control.replaceWith(a);
+var a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open Google Sheet";a.title="New sheets allow anyone with the link to view, edit or delete data. You remain the owner; existing sheets keep their current sharing.";control.replaceWith(a);
 }).withFailureHandler(failure).getProjectDataSheetLink();
 }
 function failure(){control.disabled=false;control.textContent="Sheet setup needed";control.title="The owner must open the Apps Script editor, run initializeProjectData once and approve Google permissions. Click to retry.";control.onclick=load}

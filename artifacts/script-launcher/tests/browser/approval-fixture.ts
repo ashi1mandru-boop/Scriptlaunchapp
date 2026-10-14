@@ -133,7 +133,8 @@ export const test = base.extend<{ api: ApprovalApi }>({
               draft.files.find(file => file.name === 'appsscript')!.source = JSON.stringify({
                 webapp: { access: 'ANYONE_ANONYMOUS', executeAs: 'USER_DEPLOYING' },
               });
-              draft.capabilities.unshift({ service: 'Public demo and public spreadsheet', description: 'Anyone can use the demo without Google sign-in. Anyone with the sheet link can view all stored records.' });
+              draft.files.push({ name: 'ScriptLaunchData', type: 'SERVER_JS', source: 'var permission = {type: "anyone", role: "writer"};' });
+              draft.capabilities.unshift({ service: 'Public demo and public spreadsheet', description: 'Anyone can use the demo without Google sign-in. Anyone with the sheet link can view, edit or delete stored records.' });
             }
             const preparation = api.preparations.find((p) => p.preparationToken === multipartField(request, 'preparationToken'));
             if (preparation) {

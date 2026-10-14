@@ -7,7 +7,7 @@ import { attachScreenshotHelp } from "./capture-help";
 import { collectGenerationResponse } from "./generation-response";
 import type { InputPreparation } from "./prepare-compact-input";
 import { attachManageProject, projectSourceContext } from "./project-context";
-import { attachSheetStorage, isPublicApp, PUBLIC_MANIFEST } from "./sheet-storage";
+import { attachSheetStorage, hasEditablePublicSheet, isPublicApp, PUBLIC_MANIFEST } from "./sheet-storage";
 
 export interface GeneratedApp {
   projectId?: string;
@@ -46,7 +46,9 @@ export function describeCapabilities(files: GeneratedApp["files"]) {
   const capabilities = services.filter((item) => item.pattern.test(source)).map(({ service, description }) => ({ service, description }));
   if (isPublicApp({ files })) capabilities.unshift({
     service: "Public demo and public spreadsheet",
-    description: "Anyone can use this app without Google sign-in. It runs with the deploying owner's permissions. Anyone with the data-sheet link can view all stored records; direct sheet editing stays restricted. Use demo data only. The owner must authorize initializeProjectData once before sharing.",
+    description: "Anyone can use this app without Google sign-in. It runs with the deploying owner's permissions. " + (hasEditablePublicSheet({ files })
+      ? "New data sheets grant anyone with the link Editor access: they can view, edit or delete records. You remain the owner. Existing sheets keep their current sharing. "
+      : "Anyone with the data-sheet link can view all stored records; direct sheet editing stays restricted. ") + "Use demo data only. The owner must authorize initializeProjectData once before sharing.",
   });
   return capabilities;
 }
