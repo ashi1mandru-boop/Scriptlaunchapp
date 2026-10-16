@@ -15,6 +15,12 @@ Use raw source for file phases and structured JSON only for planning and help. P
 
 **How to apply:** Avoid conflicting whole-app and single-file response schemas. Keep actual response envelopes and DOM IDs authoritative; retain final syntax, screenshot, safety and review checks instead of claiming generated apps are guaranteed error-free.
 
+Verify managed AI authorization in the published runtime separately from successful development generation. Secret existence alone does not establish approval.
+
+**Why:** A live development generation passed, but the published app subsequently received provider 401 `ApiKey not approved` despite both managed AI settings being present. The application's generic 502 wrapper obscured that distinct authentication failure.
+
+**How to apply:** Inspect production provider status before changing token budgets or Google authorization. Do not claim that a development smoke test proves published AI access, and do not rotate or expose managed credentials to diagnose approval.
+
 Automatically prepare user descriptions and reference facts into a concise, budgeted brief before coding. Keep reference data separate from user instructions and make the prepared brief inspectable before deployment. Token estimates must be labelled as approximate; enforce a UTF-8 byte limit separately, not an assumed characters-to-tokens conversion.
 
 **Why:** The user requested automatic conversion of their input into a token-efficient form. Shorter input does not guarantee smaller generated source, and exact token counting is unavailable through the integration's supported Messages API. Silent feature removal or text slicing is not an acceptable budget strategy.
