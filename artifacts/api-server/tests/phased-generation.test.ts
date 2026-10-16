@@ -102,3 +102,31 @@ test("missing, circular or non-HTML includes fail; nested includes resolve witho
   assert.throws(() => assembleHtmlFiles([index, { name: "Styles", type: "SERVER_JS", source: "throw Error()" }]), /Invalid/);
   assert.equal(assembleHtmlFiles([index, { name: "Styles", type: "HTML", source: "color $&" }])[0].source, "color $&");
 });
+
+test("server and DOM interfaces are generated before client files even if the planner lists clients first", async () => {
+  const scrambled = { ...plan, files: [plan.files[3], plan.files[1], plan.files[0], plan.files[2]] };
+  const seen: string[] = [];
+  const result = await generateInPhases("Build a persistent equipment tracker.", async (_system, messages) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) return response({ guideSteps: plan.guideSteps });
+    if (!prompt.includes("ASSIGNED FILE:")) return response(scrambled);
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    seen.push(assigned.name);
+    if (assigned.name === "Client") {
+      assert.ok(prompt.includes(sources[0]));
+      assert.ok(prompt.includes(sources[1]));
+    }
+    return response(sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  });
+  assert.deepEqual(seen, ["Code", "Index", "Client", "Styles"]);
+  assert.ok(result.files.find(file => file.name === "Index")!.source.includes(sources[3]));
+});
+
+test("phase context limits stop oversized UTF-8 input before a provider request", async () => {
+  let calls = 0;
+  await assert.rejects(generateInPhases("界".repeat(34000), async () => {
+    calls++;
+    return response(plan);
+  }), /safe context budget/);
+  assert.equal(calls, 0);
+});
