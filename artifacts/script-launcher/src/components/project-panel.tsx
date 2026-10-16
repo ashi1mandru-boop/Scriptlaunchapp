@@ -14,6 +14,8 @@ interface ProjectPanelProps {
   onSelectProject: (id: string | null) => void;
   onSelectVersion: (version: number) => void;
   disabled: boolean;
+  projectsRefreshing?: boolean;
+  onRefreshProjects?: () => void;
 }
 
 function when(value: string) {
@@ -30,7 +32,12 @@ export function ProjectPanel(props: ProjectPanelProps) {
           <span className="grid h-8 w-8 place-items-center rounded-full bg-[#e6eee5] text-[#397259]"><FolderOpen size={15} /></span>
           <div><h2 className="font-[Manrope] text-[15px] font-bold tracking-[-.025em]">Project</h2><p className="text-[11px] text-[#88958d]">Saved after each generation. Google is untouched until you approve.</p></div>
         </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+        {connected && props.onRefreshProjects && (
+          <button type="button" data-testid="button-refresh-projects" disabled={!!props.projectsRefreshing} onClick={props.onRefreshProjects} aria-label="Refresh projects" title="Refresh projects" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#dcd8ce] bg-white px-2.5 text-[11px] font-bold text-[#456654] transition hover:bg-[#f4f5ee] disabled:opacity-60"><RefreshCw size={13} className={props.projectsRefreshing ? 'animate-spin' : ''} /><span className="hidden sm:inline">{props.projectsRefreshing ? 'Refreshing' : 'Refresh'}</span></button>
+        )}
         <button type="button" data-testid="button-new-project" disabled={disabled} onClick={() => props.onSelectProject(null)} className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold transition disabled:opacity-50 ${selectedId ? 'border border-[#dcd8ce] bg-white text-[#456654] hover:bg-[#f4f5ee]' : 'bg-[#245c4b] text-[#fffaf1]'}`}><Plus size={13} /> New project</button>
+        </div>
       </div>
 
       {!connected ? (

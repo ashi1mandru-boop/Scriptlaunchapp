@@ -12,6 +12,7 @@ import { createPreparedRequirements, resolvePreparedRequirements } from "../lib/
 import { claimProjectDeployment, finishProjectDeployment, getOwnedProject, getOwnedVersion, projectDatabase, projectFailure, ProjectError, saveProjectVersion } from "../lib/projects";
 import { AccountOperations, OperationError } from "../lib/apps-script/operation-guard";
 import { aiAuthorizationBackoff, AI_AUTHORIZATION_MESSAGE, recordAiAuthorizationFailure } from "../lib/apps-script/ai-service-status";
+import { beginGenerationSave, completeGenerationJob, failGenerationJob, generationProgress, latestGenerationJob, startGenerationJob } from "../lib/apps-script/generation-jobs";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILE_COUNT, fields: 6, fieldSize: 1000000 } });
@@ -33,7 +34,23 @@ router.get("/apps-script/config", (_req, res) => {
   }));
 });
 
-router.post(["/apps-script/generate", "/apps-script/prepare"], (req, res, next) => {
+router.get("/apps-script/jobs", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
+  if (!token) { res.status(401).json({ error: "Connect Google to recover generation status." }); return; }
+  let auth;
+  try { auth = await validateGoogleAccess(token); }
+  catch { res.status(401).json({ error: "Reconnect Google to check your project's status. Reconnecting does not cancel generation." }); return; }
+  const id = req.query.jobId;
+  if (id !== undefined && (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))) { res.status(400).json({ error: "Invalid generation ID." }); return; }
+  try { res.json({ job: await latestGenerationJob(auth.owner, id as string | undefined) }); }
+  catch (error) {
+    const failure = projectFailure(error);
+    res.status(failure?.status ?? 503).json({ error: failure?.message ?? "Status is temporarily unavailable. Your generation has not been marked as failed. Retry shortly." });
+  }
+});
+
+router.post(["/apps-script/generate", "/apps-script/prepare", "/apps-script/jobs/generate", "/apps-script/jobs/prepare"], (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   upload.array("files", MAX_FILE_COUNT)(req, res, (error) => {
     if (error) {
@@ -45,8 +62,10 @@ router.post(["/apps-script/generate", "/apps-script/prepare"], (req, res, next) 
 }, async (req, res): Promise<void> => {
   const description = req.body?.description;
   const preparing = req.path.endsWith("/prepare");
+  const background = req.path.includes("/jobs/");
   const input = (preparing ? PrepareAppsScriptBody : GenerateAppsScriptBody).safeParse({
     description,
+    ...(req.body?.requestId ? { requestId: req.body.requestId } : {}),
     ...(!preparing ? { preparationToken: req.body?.preparationToken, confirmedDescription: req.body?.confirmedDescription } : {}),
     ...(req.body?.projectId ? { projectId: req.body.projectId } : {}),
     ...(req.body?.baseVersion ? { baseVersion: Number(req.body.baseVersion) } : {}),
@@ -75,10 +94,42 @@ router.post(["/apps-script/generate", "/apps-script/prepare"], (req, res, next) 
     return;
   }
   const key = createHash("sha256").update(auth.owner).digest("hex");
+  let jobId: string | undefined;
+  let initialJob: Awaited<ReturnType<typeof startGenerationJob>>["job"] | undefined;
+  try {
+    if (background) {
+      const started = await startGenerationJob(auth.owner, preparing ? "preparation" : "generation", input.data.requestId);
+      if (!started.created) { res.status(202).json(started.job); return; }
+      jobId = started.job.id;
+      initialJob = started.job;
+    } else {
+      const active = await latestGenerationJob(auth.owner);
+      if (active?.state === "running") {
+        res.setHeader("Retry-After", "5");
+        res.status(409).json({ error: "Your project is still generating. Check generation status for progress and completion.", code: "operation_in_progress" });
+        return;
+      }
+    }
+  } catch (error) {
+    const failure = projectFailure(error);
+    res.status(failure?.status ?? 503).json({ error: failure?.message ?? "Unable to start tracked generation. Your brief is unchanged." });
+    return;
+  }
   let operation;
   try { operation = operations.acquire(key, preparing ? "preparation" : "generation"); }
-  catch (error) { if (error instanceof OperationError) { operationFailure(req, res, error); return; } throw error; }
+  catch (error) {
+    if (error instanceof OperationError) {
+      if (jobId) await failGenerationJob(auth.owner, jobId, error.status, error.message, error.code);
+      operationFailure(req, res, error); return;
+    }
+    throw error;
+  }
+  const progress = async (stage: string, message: string) => {
+    if (jobId) await generationProgress(auth.owner, jobId, stage, message);
+  };
+  const work = async () => {
   let success = false;
+  let savedToHistory = false;
   try {
     const result = await operation.run(async (signal) => {
       const persistent = Boolean(process.env.MONGODB_URI);
@@ -100,39 +151,67 @@ router.post(["/apps-script/generate", "/apps-script/prepare"], (req, res, next) 
         catch (error) { throw new ProjectError(400, error instanceof Error ? error.message : "Invalid requirements preparation."); }
       }
       let references;
+      await progress("reading", "Reading your brief and reference files.");
       try { references = confirmedInput?.references ?? await parseReferenceFiles(Array.isArray(req.files) ? req.files : []); }
       catch (error) { throw new ProjectError(400, error instanceof Error ? error.message : "Unable to parse uploads."); }
       signal.throwIfAborted();
       if (preparing) {
+        await progress("preparing", "Condensing long requirements while preserving the requested features.");
         const prepared = await prepareGenerationInput(input.data.description, generationReferences(references, base), undefined, signal);
         return { prepared };
       }
       const projectId = persistent ? (input.data.projectId ?? randomUUID()) : undefined;
-      const app = await generateApp(input.data.description, references, projectId, base, confirmedInput, signal);
+      const app = await generateApp(input.data.description, references, projectId, base, confirmedInput, signal, progress);
       return { app, projectId };
     });
     if ("prepared" in result && result.prepared) {
-      res.json(PrepareAppsScriptResponse.parse(createPreparedRequirements(auth.owner, result.prepared, Date.now(), input.data)));
+      const prepared = PrepareAppsScriptResponse.parse(createPreparedRequirements(auth.owner, result.prepared, Date.now(), input.data));
+      if (jobId) {
+        await beginGenerationSave(auth.owner, jobId);
+        await completeGenerationJob(auth.owner, jobId, { prepared });
+      } else res.json(prepared);
       success = true;
       return;
     }
     if (!("app" in result) || !result.app) throw new Error("Generation produced no app.");
+    if (jobId) await beginGenerationSave(auth.owner, jobId, result.projectId, result.projectId ? (input.data.expectedVersion ?? 0) + 1 : undefined);
     // The deadline applies to compute only: timed-out work cannot reach this save.
     const saved = result.projectId ? await saveProjectVersion(auth.owner, result.projectId, input.data.description, result.app, input.data.expectedVersion, input.data.baseVersion) : result.app;
-    res.json(GenerateAppsScriptResponse.parse(createReviewDraft(auth.owner, saved)));
+    savedToHistory = Boolean(result.projectId);
+    if (savedToHistory) success = true;
+    const draft = GenerateAppsScriptResponse.parse(createReviewDraft(auth.owner, saved));
+    if (jobId) await completeGenerationJob(auth.owner, jobId, result.projectId ? { projectId: result.projectId, version: draft.version } : { draft });
+    else res.json(draft);
     success = true;
   } catch (error) {
-    if (error instanceof OperationError) { operationFailure(req, res, error); return; }
+    if (jobId && savedToHistory) {
+      // The durable saving record includes project/version. Polling reconciles
+      // an acknowledged source save even if recording its outcome was interrupted.
+      req.log.warn({ jobId }, "Project was saved; generation status will reconcile its completion");
+      return;
+    }
+    if (error instanceof OperationError) {
+      if (jobId) await failGenerationJob(auth.owner, jobId, error.status, error.message, error.code);
+      else operationFailure(req, res, error);
+      return;
+    }
     const storageError = projectFailure(error);
     const message = error instanceof Error ? error.message : "Generation failed.";
     req.log.warn({ failureKind: error instanceof Error ? error.name : "UnknownError", providerStatus: typeof error === "object" && error && "status" in error && typeof error.status === "number" ? error.status : undefined }, "Apps Script generation failed");
     if (!storageError && recordAiAuthorizationFailure(error)) {
+      if (jobId) { await failGenerationJob(auth.owner, jobId, 503, AI_AUTHORIZATION_MESSAGE, "ai_authorization_unavailable"); return; }
       res.setHeader("Retry-After", aiAuthorizationBackoff());
       res.status(503).json({ error: AI_AUTHORIZATION_MESSAGE, code: "ai_authorization_unavailable" });
       return;
     }
-    res.status(storageError?.status ?? 502).json({ error: storageError?.message ?? `Generation failed: ${message}` });
+    if (jobId) await failGenerationJob(auth.owner, jobId, storageError?.status ?? 502, storageError?.message ?? `Generation failed: ${message}`);
+    else res.status(storageError?.status ?? 502).json({ error: storageError?.message ?? `Generation failed: ${message}` });
   } finally { operation.finish(success); }
+  };
+  if (background && jobId) {
+    res.status(202).json(initialJob);
+    void work().catch(() => { req.log.warn({ jobId }, "Unable to persist background generation outcome; poll status and project history before retrying"); });
+  } else await work();
 });
 
 router.post("/apps-script/deploy", async (req, res): Promise<void> => {

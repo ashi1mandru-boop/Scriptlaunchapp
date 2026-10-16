@@ -173,6 +173,69 @@ paths:
           description: Preparation failed
         "503":
           description: Project storage unavailable
+  /apps-script/jobs:
+    get:
+      operationId: getAppsScriptJob
+      tags: [apps-script]
+      summary: Recover the latest account generation or preparation and its outcome
+      parameters:
+        - name: jobId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      security:
+        - GoogleAccessToken: []
+      responses:
+        "200":
+          description: Latest job and recoverable result, or no job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppsScriptJobStatus"
+        "401":
+          description: Google authorization required
+  /apps-script/jobs/generate:
+    post:
+      operationId: startAppsScriptGeneration
+      tags: [apps-script]
+      summary: Start or reconnect to background generation without a long HTTP request
+      security:
+        - GoogleAccessToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/AppsScriptGenerationInput"
+      responses:
+        "202":
+          description: Accepted job, or the account's already active job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppsScriptJob"
+  /apps-script/jobs/prepare:
+    post:
+      operationId: startAppsScriptPreparation
+      tags: [apps-script]
+      summary: Start or reconnect to background requirements preparation
+      security:
+        - GoogleAccessToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/AppsScriptPreparationInput"
+      responses:
+        "202":
+          description: Accepted or already active job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppsScriptJob"
   /apps-script/generate:
     post:
       operationId: generateAppsScript
@@ -323,9 +386,57 @@ components:
         - maxFileSizeBytes
         - allowedExtensions
         - oauthScopes
+    AppsScriptJobStatus:
+      type: object
+      required: [job]
+      properties:
+        job:
+          oneOf:
+            - $ref: "#/components/schemas/AppsScriptJob"
+            - type: "null"
+    AppsScriptJob:
+      type: object
+      required: [id, kind, state, stage, message, startedAt, updatedAt]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [generation, preparation]
+        state:
+          type: string
+          enum: [running, completed, failed]
+        stage:
+          type: string
+        message:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        projectId:
+          type: string
+        version:
+          type: integer
+        errorStatus:
+          type: integer
+        errorCode:
+          type: string
+        draft:
+          $ref: "#/components/schemas/AppsScriptDraft"
+        prepared:
+          $ref: "#/components/schemas/AppsScriptPreparedRequirements"
     AppsScriptGenerationInput:
       type: object
       properties:
+        requestId:
+          type: string
+          format: uuid
         preparationToken:
           type: string
           pattern: "^[a-f0-9]{64}$"
@@ -358,6 +469,9 @@ components:
       type: object
       required: [description]
       properties:
+        requestId:
+          type: string
+          format: uuid
         projectId:
           type: string
           format: uuid

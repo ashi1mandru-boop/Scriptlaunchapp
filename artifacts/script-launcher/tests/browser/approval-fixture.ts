@@ -1,5 +1,5 @@
 import { test as base, expect, type Request } from '@playwright/test';
-import type { AppsScriptDraft, AppsScriptConfig, AppsScriptDeployment, AppsScriptPreparedRequirements } from '@workspace/api-client-react';
+import type { AppsScriptDraft, AppsScriptConfig, AppsScriptDeployment, AppsScriptPreparedRequirements, AppsScriptJob } from '@workspace/api-client-react';
 
 export const fixedNow = new Date('2026-10-10T12:00:00.000Z');
 export const htmlSource = '<!doctype html><html><body><img id="unsafe-source-image" src="https://unsafe.invalid/image" onerror="window.__sourceExecuted=true"><script>window.__sourceExecuted=true</script><h1>Literal & <source></h1></body></html>';
@@ -47,6 +47,9 @@ export interface ApprovalApi {
   unexpectedRequests: string[];
   deployStatuses: number[];
   expectedDeploymentCount: number;
+  job?: AppsScriptJob | null;
+  holdJobs?: boolean;
+  dropStartResponse?: boolean;
 }
 
 export const test = base.extend<{ api: ApprovalApi }>({
@@ -91,6 +94,8 @@ export const test = base.extend<{ api: ApprovalApi }>({
       if (url.pathname.startsWith('/api/')) {
         const key = `${request.method()} ${url.pathname}`;
         switch (key) {
+          case 'GET /api/apps-script/jobs':
+            return route.fulfill({ json: { job: api.job ?? null } });
           case 'GET /api/healthz':
             return route.fulfill({ json: { status: 'ok' } });
           case 'GET /api/projects':
@@ -102,6 +107,7 @@ export const test = base.extend<{ api: ApprovalApi }>({
           }
           case 'GET /api/apps-script/config':
             return route.fulfill({ json: config });
+          case 'POST /api/apps-script/jobs/prepare':
           case 'POST /api/apps-script/prepare': {
             api.preparationRequests.push(request);
             const status = api.prepareStatuses.shift() ?? 200;
@@ -122,8 +128,16 @@ export const test = base.extend<{ api: ApprovalApi }>({
               },
             };
             api.preparations.push(prepared);
+            if (url.pathname.includes('/jobs/')) {
+              api.job = { id: multipartField(request, 'requestId') ?? '11111111-1111-4111-8111-111111111111', kind: 'preparation',
+                state: api.holdJobs ? 'running' : 'completed', stage: api.holdJobs ? 'preparing' : 'completed',
+                message: api.holdJobs ? 'Preparing requirements.' : 'Your requirements are ready.',
+                startedAt: fixedNow.toISOString(), updatedAt: fixedNow.toISOString(), prepared };
+              return route.fulfill({ status: 202, json: api.job });
+            }
             return route.fulfill({ json: prepared });
           }
+          case 'POST /api/apps-script/jobs/generate':
           case 'POST /api/apps-script/generate': {
             api.generationRequests.push(request);
             const status = api.generateStatuses.shift() ?? 200;
@@ -146,6 +160,14 @@ export const test = base.extend<{ api: ApprovalApi }>({
               };
             }
             api.generated.push(draft);
+            if (url.pathname.includes('/jobs/')) {
+              api.job = { id: multipartField(request, 'requestId') ?? '22222222-2222-4222-8222-222222222222', kind: 'generation',
+                state: api.holdJobs ? 'running' : 'completed', stage: api.holdJobs ? 'generating' : 'completed',
+                message: api.holdJobs ? 'Writing file 2 of 5: Index.' : 'Your project is complete and ready for source review.',
+                startedAt: fixedNow.toISOString(), updatedAt: fixedNow.toISOString(), draft };
+              if (api.dropStartResponse) { api.dropStartResponse = false; return route.abort('failed'); }
+              return route.fulfill({ status: 202, json: api.job });
+            }
             return route.fulfill({ json: draft });
           }
           case 'POST /api/apps-script/deploy': {

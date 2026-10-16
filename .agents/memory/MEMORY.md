@@ -8,4 +8,4 @@
 - [Runtime test bundles](runtime-test-bundles.md) — preserve runtime library resolution in ESM boundary tests; unrelated PDF initialization can masquerade as a test failure.
 - [Atlas networking](atlas-networking.md) — a TLS alert is not proof of bad credentials; verify Atlas access settings and explain dynamic-IP allowlist tradeoffs.
 - [Daily project target](daily-project-target.md) — 50 per day, progress-only; remaining means unused target, not queued work or an enforced quota.
-- [Generation operation safety](generation-operations.md) — failed work must not exhaust success allowance; deadlines must prevent late saves without overlapping Google writes.
+- [Generation operation safety](generation-operations.md) — preserve trackable outcomes, completion notices, safe internal refresh, failure allowances, and late-write protection.

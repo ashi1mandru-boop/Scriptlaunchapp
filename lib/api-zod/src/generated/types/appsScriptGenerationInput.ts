@@ -7,6 +7,7 @@
  */
 
 export interface AppsScriptGenerationInput {
+  requestId?: string;
   /** @pattern ^[a-f0-9]{64}$ */
   preparationToken?: string;
   /**

@@ -328,6 +328,7 @@ export const prepareAppsScriptBodyFilesMax = 5;
 
 
 export const PrepareAppsScriptBody = zod.object({
+  "requestId": zod.string().uuid().optional(),
   "projectId": zod.string().uuid().optional(),
   "baseVersion": zod.number().int().min(1).optional(),
   "expectedVersion": zod.number().int().min(1).optional(),
@@ -376,6 +377,453 @@ export const PrepareAppsScriptResponse = zod.object({
 
 
 /**
+ * @summary Recover the latest account generation or preparation and its outcome
+ */
+export const GetAppsScriptJobQueryParams = zod.object({
+  "jobId": zod.coerce.string().uuid().optional()
+})
+
+
+export const getAppsScriptJobResponseJobOneDraftPreparationBriefMax = 6000;
+
+export const getAppsScriptJobResponseJobOneDraftPreparationOriginalEstimatedTokensMin = 0;
+
+export const getAppsScriptJobResponseJobOneDraftPreparationPreparedEstimatedTokensMin = 0;
+
+export const getAppsScriptJobResponseJobOneDraftPreparationPreparedBytesMax = 6000;
+
+export const getAppsScriptJobResponseJobOneDraftInputProcessingOriginalDescriptionMax = 200000;
+
+export const getAppsScriptJobResponseJobOneDraftInputProcessingOriginalCharactersMin = 0;
+
+export const getAppsScriptJobResponseJobOneDraftInputProcessingOriginalReferenceCharactersMin = 0;
+
+export const getAppsScriptJobResponseJobOneDraftInputProcessingInputTokenUpperBoundMin = 0;
+
+
+export const getAppsScriptJobResponseJobOneDraftInputProcessingPreparedDescriptionMax = 200000;
+
+export const getAppsScriptJobResponseJobOneDraftHelpGuideStepCountMin = 3;
+export const getAppsScriptJobResponseJobOneDraftHelpGuideStepCountMax = 6;
+
+export const getAppsScriptJobResponseJobOneDraftHelpGuideScreenshotCountMin = 3;
+export const getAppsScriptJobResponseJobOneDraftHelpGuideScreenshotCountMax = 6;
+
+export const getAppsScriptJobResponseJobOneDraftTitleMax = 80;
+
+export const getAppsScriptJobResponseJobOneDraftFilesItemNameMax = 61;
+
+export const getAppsScriptJobResponseJobOneDraftFilesItemSourceMax = 1000000;
+
+export const getAppsScriptJobResponseJobOneDraftFilesMin = 3;
+export const getAppsScriptJobResponseJobOneDraftFilesMax = 9;
+
+export const getAppsScriptJobResponseJobOneDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const getAppsScriptJobResponseJobOnePreparedPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const getAppsScriptJobResponseJobOnePreparedOriginalDescriptionMax = 200000;
+
+export const getAppsScriptJobResponseJobOnePreparedDescriptionMax = 200000;
+
+export const getAppsScriptJobResponseJobOnePreparedInputProcessingOriginalDescriptionMax = 200000;
+
+export const getAppsScriptJobResponseJobOnePreparedInputProcessingOriginalCharactersMin = 0;
+
+export const getAppsScriptJobResponseJobOnePreparedInputProcessingOriginalReferenceCharactersMin = 0;
+
+export const getAppsScriptJobResponseJobOnePreparedInputProcessingInputTokenUpperBoundMin = 0;
+
+
+export const getAppsScriptJobResponseJobOnePreparedInputProcessingPreparedDescriptionMax = 200000;
+
+export const getAppsScriptJobResponseJobOnePreparedFixedTokenUpperBoundMin = 0;
+
+
+
+export const GetAppsScriptJobResponse = zod.object({
+  "job": zod.union([zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['generation', 'preparation']),
+  "state": zod.enum(['running', 'completed', 'failed']),
+  "stage": zod.string(),
+  "message": zod.string(),
+  "startedAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "finishedAt": zod.coerce.date().optional(),
+  "projectId": zod.string().optional(),
+  "version": zod.number().int().optional(),
+  "errorStatus": zod.number().int().optional(),
+  "errorCode": zod.string().optional(),
+  "draft": zod.object({
+  "projectId": zod.string().uuid().optional(),
+  "version": zod.number().int().min(1).optional(),
+  "preparation": zod.object({
+  "brief": zod.string().max(getAppsScriptJobResponseJobOneDraftPreparationBriefMax),
+  "originalEstimatedTokens": zod.number().int().min(getAppsScriptJobResponseJobOneDraftPreparationOriginalEstimatedTokensMin),
+  "preparedEstimatedTokens": zod.number().int().min(getAppsScriptJobResponseJobOneDraftPreparationPreparedEstimatedTokensMin),
+  "preparedBytes": zod.number().int().min(1).max(getAppsScriptJobResponseJobOneDraftPreparationPreparedBytesMax),
+  "byteBudget": zod.literal(6000),
+  "outputTokensPerResponse": zod.literal(8192)
+}).optional(),
+  "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(getAppsScriptJobResponseJobOneDraftInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "originalCharacters": zod.number().int().min(getAppsScriptJobResponseJobOneDraftInputProcessingOriginalCharactersMin),
+  "originalReferenceCharacters": zod.number().int().min(getAppsScriptJobResponseJobOneDraftInputProcessingOriginalReferenceCharactersMin),
+  "condensed": zod.boolean(),
+  "inputTokenUpperBound": zod.number().int().min(getAppsScriptJobResponseJobOneDraftInputProcessingInputTokenUpperBoundMin),
+  "inputTokenBudget": zod.number().int().min(1),
+  "countMethod": zod.enum(['conservative-utf8']),
+  "preparedDescription": zod.string().max(getAppsScriptJobResponseJobOneDraftInputProcessingPreparedDescriptionMax)
+}).optional(),
+  "helpGuide": zod.object({
+  "stepCount": zod.number().int().min(getAppsScriptJobResponseJobOneDraftHelpGuideStepCountMin).max(getAppsScriptJobResponseJobOneDraftHelpGuideStepCountMax),
+  "screenshotCount": zod.number().int().min(getAppsScriptJobResponseJobOneDraftHelpGuideScreenshotCountMin).max(getAppsScriptJobResponseJobOneDraftHelpGuideScreenshotCountMax),
+  "previewOnly": zod.literal(true)
+}).optional(),
+  "title": zod.string().min(1).max(getAppsScriptJobResponseJobOneDraftTitleMax),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(getAppsScriptJobResponseJobOneDraftFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(getAppsScriptJobResponseJobOneDraftFilesItemSourceMax)
+})).min(getAppsScriptJobResponseJobOneDraftFilesMin).max(getAppsScriptJobResponseJobOneDraftFilesMax),
+  "capabilities": zod.array(zod.object({
+  "service": zod.string(),
+  "description": zod.string()
+})),
+  "expiresAt": zod.coerce.date(),
+  "reviewToken": zod.string().regex(getAppsScriptJobResponseJobOneDraftReviewTokenRegExp)
+}).optional(),
+  "prepared": zod.object({
+  "preparationToken": zod.string().regex(getAppsScriptJobResponseJobOnePreparedPreparationTokenRegExp),
+  "expiresAt": zod.coerce.date(),
+  "originalDescription": zod.string().max(getAppsScriptJobResponseJobOnePreparedOriginalDescriptionMax),
+  "description": zod.string().max(getAppsScriptJobResponseJobOnePreparedDescriptionMax),
+  "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(getAppsScriptJobResponseJobOnePreparedInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "originalCharacters": zod.number().int().min(getAppsScriptJobResponseJobOnePreparedInputProcessingOriginalCharactersMin),
+  "originalReferenceCharacters": zod.number().int().min(getAppsScriptJobResponseJobOnePreparedInputProcessingOriginalReferenceCharactersMin),
+  "condensed": zod.boolean(),
+  "inputTokenUpperBound": zod.number().int().min(getAppsScriptJobResponseJobOnePreparedInputProcessingInputTokenUpperBoundMin),
+  "inputTokenBudget": zod.number().int().min(1),
+  "countMethod": zod.enum(['conservative-utf8']),
+  "preparedDescription": zod.string().max(getAppsScriptJobResponseJobOnePreparedInputProcessingPreparedDescriptionMax)
+}),
+  "fixedTokenUpperBound": zod.number().int().min(getAppsScriptJobResponseJobOnePreparedFixedTokenUpperBoundMin)
+}).optional()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Start or reconnect to background generation without a long HTTP request
+ */
+export const startAppsScriptGenerationBodyPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const startAppsScriptGenerationBodyConfirmedDescriptionMin = 10;
+export const startAppsScriptGenerationBodyConfirmedDescriptionMax = 200000;
+
+
+
+export const startAppsScriptGenerationBodyDescriptionMin = 10;
+export const startAppsScriptGenerationBodyDescriptionMax = 200000;
+
+export const startAppsScriptGenerationBodyFilesMax = 5;
+
+
+
+export const StartAppsScriptGenerationBody = zod.object({
+  "requestId": zod.string().uuid().optional(),
+  "preparationToken": zod.string().regex(startAppsScriptGenerationBodyPreparationTokenRegExp).optional(),
+  "confirmedDescription": zod.string().min(startAppsScriptGenerationBodyConfirmedDescriptionMin).max(startAppsScriptGenerationBodyConfirmedDescriptionMax).optional(),
+  "projectId": zod.string().uuid().optional(),
+  "baseVersion": zod.number().int().min(1).optional(),
+  "expectedVersion": zod.number().int().min(1).optional(),
+  "description": zod.string().min(startAppsScriptGenerationBodyDescriptionMin).max(startAppsScriptGenerationBodyDescriptionMax),
+  "files": zod.array(zod.instanceof(Blob)).max(startAppsScriptGenerationBodyFilesMax).optional()
+})
+
+
+export const startAppsScriptGenerationResponseDraftPreparationBriefMax = 6000;
+
+export const startAppsScriptGenerationResponseDraftPreparationOriginalEstimatedTokensMin = 0;
+
+export const startAppsScriptGenerationResponseDraftPreparationPreparedEstimatedTokensMin = 0;
+
+export const startAppsScriptGenerationResponseDraftPreparationPreparedBytesMax = 6000;
+
+export const startAppsScriptGenerationResponseDraftInputProcessingOriginalDescriptionMax = 200000;
+
+export const startAppsScriptGenerationResponseDraftInputProcessingOriginalCharactersMin = 0;
+
+export const startAppsScriptGenerationResponseDraftInputProcessingOriginalReferenceCharactersMin = 0;
+
+export const startAppsScriptGenerationResponseDraftInputProcessingInputTokenUpperBoundMin = 0;
+
+
+export const startAppsScriptGenerationResponseDraftInputProcessingPreparedDescriptionMax = 200000;
+
+export const startAppsScriptGenerationResponseDraftHelpGuideStepCountMin = 3;
+export const startAppsScriptGenerationResponseDraftHelpGuideStepCountMax = 6;
+
+export const startAppsScriptGenerationResponseDraftHelpGuideScreenshotCountMin = 3;
+export const startAppsScriptGenerationResponseDraftHelpGuideScreenshotCountMax = 6;
+
+export const startAppsScriptGenerationResponseDraftTitleMax = 80;
+
+export const startAppsScriptGenerationResponseDraftFilesItemNameMax = 61;
+
+export const startAppsScriptGenerationResponseDraftFilesItemSourceMax = 1000000;
+
+export const startAppsScriptGenerationResponseDraftFilesMin = 3;
+export const startAppsScriptGenerationResponseDraftFilesMax = 9;
+
+export const startAppsScriptGenerationResponseDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const startAppsScriptGenerationResponsePreparedPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const startAppsScriptGenerationResponsePreparedOriginalDescriptionMax = 200000;
+
+export const startAppsScriptGenerationResponsePreparedDescriptionMax = 200000;
+
+export const startAppsScriptGenerationResponsePreparedInputProcessingOriginalDescriptionMax = 200000;
+
+export const startAppsScriptGenerationResponsePreparedInputProcessingOriginalCharactersMin = 0;
+
+export const startAppsScriptGenerationResponsePreparedInputProcessingOriginalReferenceCharactersMin = 0;
+
+export const startAppsScriptGenerationResponsePreparedInputProcessingInputTokenUpperBoundMin = 0;
+
+
+export const startAppsScriptGenerationResponsePreparedInputProcessingPreparedDescriptionMax = 200000;
+
+export const startAppsScriptGenerationResponsePreparedFixedTokenUpperBoundMin = 0;
+
+
+
+export const StartAppsScriptGenerationResponse = zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['generation', 'preparation']),
+  "state": zod.enum(['running', 'completed', 'failed']),
+  "stage": zod.string(),
+  "message": zod.string(),
+  "startedAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "finishedAt": zod.coerce.date().optional(),
+  "projectId": zod.string().optional(),
+  "version": zod.number().int().optional(),
+  "errorStatus": zod.number().int().optional(),
+  "errorCode": zod.string().optional(),
+  "draft": zod.object({
+  "projectId": zod.string().uuid().optional(),
+  "version": zod.number().int().min(1).optional(),
+  "preparation": zod.object({
+  "brief": zod.string().max(startAppsScriptGenerationResponseDraftPreparationBriefMax),
+  "originalEstimatedTokens": zod.number().int().min(startAppsScriptGenerationResponseDraftPreparationOriginalEstimatedTokensMin),
+  "preparedEstimatedTokens": zod.number().int().min(startAppsScriptGenerationResponseDraftPreparationPreparedEstimatedTokensMin),
+  "preparedBytes": zod.number().int().min(1).max(startAppsScriptGenerationResponseDraftPreparationPreparedBytesMax),
+  "byteBudget": zod.literal(6000),
+  "outputTokensPerResponse": zod.literal(8192)
+}).optional(),
+  "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(startAppsScriptGenerationResponseDraftInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "originalCharacters": zod.number().int().min(startAppsScriptGenerationResponseDraftInputProcessingOriginalCharactersMin),
+  "originalReferenceCharacters": zod.number().int().min(startAppsScriptGenerationResponseDraftInputProcessingOriginalReferenceCharactersMin),
+  "condensed": zod.boolean(),
+  "inputTokenUpperBound": zod.number().int().min(startAppsScriptGenerationResponseDraftInputProcessingInputTokenUpperBoundMin),
+  "inputTokenBudget": zod.number().int().min(1),
+  "countMethod": zod.enum(['conservative-utf8']),
+  "preparedDescription": zod.string().max(startAppsScriptGenerationResponseDraftInputProcessingPreparedDescriptionMax)
+}).optional(),
+  "helpGuide": zod.object({
+  "stepCount": zod.number().int().min(startAppsScriptGenerationResponseDraftHelpGuideStepCountMin).max(startAppsScriptGenerationResponseDraftHelpGuideStepCountMax),
+  "screenshotCount": zod.number().int().min(startAppsScriptGenerationResponseDraftHelpGuideScreenshotCountMin).max(startAppsScriptGenerationResponseDraftHelpGuideScreenshotCountMax),
+  "previewOnly": zod.literal(true)
+}).optional(),
+  "title": zod.string().min(1).max(startAppsScriptGenerationResponseDraftTitleMax),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(startAppsScriptGenerationResponseDraftFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(startAppsScriptGenerationResponseDraftFilesItemSourceMax)
+})).min(startAppsScriptGenerationResponseDraftFilesMin).max(startAppsScriptGenerationResponseDraftFilesMax),
+  "capabilities": zod.array(zod.object({
+  "service": zod.string(),
+  "description": zod.string()
+})),
+  "expiresAt": zod.coerce.date(),
+  "reviewToken": zod.string().regex(startAppsScriptGenerationResponseDraftReviewTokenRegExp)
+}).optional(),
+  "prepared": zod.object({
+  "preparationToken": zod.string().regex(startAppsScriptGenerationResponsePreparedPreparationTokenRegExp),
+  "expiresAt": zod.coerce.date(),
+  "originalDescription": zod.string().max(startAppsScriptGenerationResponsePreparedOriginalDescriptionMax),
+  "description": zod.string().max(startAppsScriptGenerationResponsePreparedDescriptionMax),
+  "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(startAppsScriptGenerationResponsePreparedInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "originalCharacters": zod.number().int().min(startAppsScriptGenerationResponsePreparedInputProcessingOriginalCharactersMin),
+  "originalReferenceCharacters": zod.number().int().min(startAppsScriptGenerationResponsePreparedInputProcessingOriginalReferenceCharactersMin),
+  "condensed": zod.boolean(),
+  "inputTokenUpperBound": zod.number().int().min(startAppsScriptGenerationResponsePreparedInputProcessingInputTokenUpperBoundMin),
+  "inputTokenBudget": zod.number().int().min(1),
+  "countMethod": zod.enum(['conservative-utf8']),
+  "preparedDescription": zod.string().max(startAppsScriptGenerationResponsePreparedInputProcessingPreparedDescriptionMax)
+}),
+  "fixedTokenUpperBound": zod.number().int().min(startAppsScriptGenerationResponsePreparedFixedTokenUpperBoundMin)
+}).optional()
+})
+
+
+/**
+ * @summary Start or reconnect to background requirements preparation
+ */
+
+
+export const startAppsScriptPreparationBodyDescriptionMin = 10;
+export const startAppsScriptPreparationBodyDescriptionMax = 200000;
+
+export const startAppsScriptPreparationBodyFilesMax = 5;
+
+
+
+export const StartAppsScriptPreparationBody = zod.object({
+  "requestId": zod.string().uuid().optional(),
+  "projectId": zod.string().uuid().optional(),
+  "baseVersion": zod.number().int().min(1).optional(),
+  "expectedVersion": zod.number().int().min(1).optional(),
+  "description": zod.string().min(startAppsScriptPreparationBodyDescriptionMin).max(startAppsScriptPreparationBodyDescriptionMax),
+  "files": zod.array(zod.instanceof(Blob)).max(startAppsScriptPreparationBodyFilesMax).optional()
+})
+
+
+export const startAppsScriptPreparationResponseDraftPreparationBriefMax = 6000;
+
+export const startAppsScriptPreparationResponseDraftPreparationOriginalEstimatedTokensMin = 0;
+
+export const startAppsScriptPreparationResponseDraftPreparationPreparedEstimatedTokensMin = 0;
+
+export const startAppsScriptPreparationResponseDraftPreparationPreparedBytesMax = 6000;
+
+export const startAppsScriptPreparationResponseDraftInputProcessingOriginalDescriptionMax = 200000;
+
+export const startAppsScriptPreparationResponseDraftInputProcessingOriginalCharactersMin = 0;
+
+export const startAppsScriptPreparationResponseDraftInputProcessingOriginalReferenceCharactersMin = 0;
+
+export const startAppsScriptPreparationResponseDraftInputProcessingInputTokenUpperBoundMin = 0;
+
+
+export const startAppsScriptPreparationResponseDraftInputProcessingPreparedDescriptionMax = 200000;
+
+export const startAppsScriptPreparationResponseDraftHelpGuideStepCountMin = 3;
+export const startAppsScriptPreparationResponseDraftHelpGuideStepCountMax = 6;
+
+export const startAppsScriptPreparationResponseDraftHelpGuideScreenshotCountMin = 3;
+export const startAppsScriptPreparationResponseDraftHelpGuideScreenshotCountMax = 6;
+
+export const startAppsScriptPreparationResponseDraftTitleMax = 80;
+
+export const startAppsScriptPreparationResponseDraftFilesItemNameMax = 61;
+
+export const startAppsScriptPreparationResponseDraftFilesItemSourceMax = 1000000;
+
+export const startAppsScriptPreparationResponseDraftFilesMin = 3;
+export const startAppsScriptPreparationResponseDraftFilesMax = 9;
+
+export const startAppsScriptPreparationResponseDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const startAppsScriptPreparationResponsePreparedPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
+export const startAppsScriptPreparationResponsePreparedOriginalDescriptionMax = 200000;
+
+export const startAppsScriptPreparationResponsePreparedDescriptionMax = 200000;
+
+export const startAppsScriptPreparationResponsePreparedInputProcessingOriginalDescriptionMax = 200000;
+
+export const startAppsScriptPreparationResponsePreparedInputProcessingOriginalCharactersMin = 0;
+
+export const startAppsScriptPreparationResponsePreparedInputProcessingOriginalReferenceCharactersMin = 0;
+
+export const startAppsScriptPreparationResponsePreparedInputProcessingInputTokenUpperBoundMin = 0;
+
+
+export const startAppsScriptPreparationResponsePreparedInputProcessingPreparedDescriptionMax = 200000;
+
+export const startAppsScriptPreparationResponsePreparedFixedTokenUpperBoundMin = 0;
+
+
+
+export const StartAppsScriptPreparationResponse = zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['generation', 'preparation']),
+  "state": zod.enum(['running', 'completed', 'failed']),
+  "stage": zod.string(),
+  "message": zod.string(),
+  "startedAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "finishedAt": zod.coerce.date().optional(),
+  "projectId": zod.string().optional(),
+  "version": zod.number().int().optional(),
+  "errorStatus": zod.number().int().optional(),
+  "errorCode": zod.string().optional(),
+  "draft": zod.object({
+  "projectId": zod.string().uuid().optional(),
+  "version": zod.number().int().min(1).optional(),
+  "preparation": zod.object({
+  "brief": zod.string().max(startAppsScriptPreparationResponseDraftPreparationBriefMax),
+  "originalEstimatedTokens": zod.number().int().min(startAppsScriptPreparationResponseDraftPreparationOriginalEstimatedTokensMin),
+  "preparedEstimatedTokens": zod.number().int().min(startAppsScriptPreparationResponseDraftPreparationPreparedEstimatedTokensMin),
+  "preparedBytes": zod.number().int().min(1).max(startAppsScriptPreparationResponseDraftPreparationPreparedBytesMax),
+  "byteBudget": zod.literal(6000),
+  "outputTokensPerResponse": zod.literal(8192)
+}).optional(),
+  "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(startAppsScriptPreparationResponseDraftInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "originalCharacters": zod.number().int().min(startAppsScriptPreparationResponseDraftInputProcessingOriginalCharactersMin),
+  "originalReferenceCharacters": zod.number().int().min(startAppsScriptPreparationResponseDraftInputProcessingOriginalReferenceCharactersMin),
+  "condensed": zod.boolean(),
+  "inputTokenUpperBound": zod.number().int().min(startAppsScriptPreparationResponseDraftInputProcessingInputTokenUpperBoundMin),
+  "inputTokenBudget": zod.number().int().min(1),
+  "countMethod": zod.enum(['conservative-utf8']),
+  "preparedDescription": zod.string().max(startAppsScriptPreparationResponseDraftInputProcessingPreparedDescriptionMax)
+}).optional(),
+  "helpGuide": zod.object({
+  "stepCount": zod.number().int().min(startAppsScriptPreparationResponseDraftHelpGuideStepCountMin).max(startAppsScriptPreparationResponseDraftHelpGuideStepCountMax),
+  "screenshotCount": zod.number().int().min(startAppsScriptPreparationResponseDraftHelpGuideScreenshotCountMin).max(startAppsScriptPreparationResponseDraftHelpGuideScreenshotCountMax),
+  "previewOnly": zod.literal(true)
+}).optional(),
+  "title": zod.string().min(1).max(startAppsScriptPreparationResponseDraftTitleMax),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(startAppsScriptPreparationResponseDraftFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(startAppsScriptPreparationResponseDraftFilesItemSourceMax)
+})).min(startAppsScriptPreparationResponseDraftFilesMin).max(startAppsScriptPreparationResponseDraftFilesMax),
+  "capabilities": zod.array(zod.object({
+  "service": zod.string(),
+  "description": zod.string()
+})),
+  "expiresAt": zod.coerce.date(),
+  "reviewToken": zod.string().regex(startAppsScriptPreparationResponseDraftReviewTokenRegExp)
+}).optional(),
+  "prepared": zod.object({
+  "preparationToken": zod.string().regex(startAppsScriptPreparationResponsePreparedPreparationTokenRegExp),
+  "expiresAt": zod.coerce.date(),
+  "originalDescription": zod.string().max(startAppsScriptPreparationResponsePreparedOriginalDescriptionMax),
+  "description": zod.string().max(startAppsScriptPreparationResponsePreparedDescriptionMax),
+  "inputProcessing": zod.object({
+  "originalDescription": zod.string().max(startAppsScriptPreparationResponsePreparedInputProcessingOriginalDescriptionMax).optional(),
+  "confirmed": zod.boolean().optional(),
+  "originalCharacters": zod.number().int().min(startAppsScriptPreparationResponsePreparedInputProcessingOriginalCharactersMin),
+  "originalReferenceCharacters": zod.number().int().min(startAppsScriptPreparationResponsePreparedInputProcessingOriginalReferenceCharactersMin),
+  "condensed": zod.boolean(),
+  "inputTokenUpperBound": zod.number().int().min(startAppsScriptPreparationResponsePreparedInputProcessingInputTokenUpperBoundMin),
+  "inputTokenBudget": zod.number().int().min(1),
+  "countMethod": zod.enum(['conservative-utf8']),
+  "preparedDescription": zod.string().max(startAppsScriptPreparationResponsePreparedInputProcessingPreparedDescriptionMax)
+}),
+  "fixedTokenUpperBound": zod.number().int().min(startAppsScriptPreparationResponsePreparedFixedTokenUpperBoundMin)
+}).optional()
+})
+
+
+/**
  * Parses references and generates a temporary signed source bundle. Does not write to Google.
  * @summary Generate sources for review without creating a Google project
  */
@@ -393,6 +841,7 @@ export const generateAppsScriptBodyFilesMax = 5;
 
 
 export const GenerateAppsScriptBody = zod.object({
+  "requestId": zod.string().uuid().optional(),
   "preparationToken": zod.string().regex(generateAppsScriptBodyPreparationTokenRegExp).optional(),
   "confirmedDescription": zod.string().min(generateAppsScriptBodyConfirmedDescriptionMin).max(generateAppsScriptBodyConfirmedDescriptionMax).optional(),
   "projectId": zod.string().uuid().optional(),

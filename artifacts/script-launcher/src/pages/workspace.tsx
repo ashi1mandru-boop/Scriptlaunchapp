@@ -3,8 +3,8 @@ import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetProjectQueryKey, getGetProjectVersionQueryKey, getHealthCheckQueryKey, getListProjectsQueryKey, getGetProjectAnalyticsQueryKey, getGetAppsScriptConfigQueryKey,
-  useDeployAppsScript, useGenerateAppsScript, useGetAppsScriptConfig, useGetProject, useGetProjectVersion,
-  useHealthCheck, useListProjects, useReviewProjectVersion, useGetProjectAnalytics, usePrepareAppsScript,
+  useDeployAppsScript, useStartAppsScriptGeneration, useGetAppsScriptConfig, useGetProject, useGetProjectVersion,
+  useHealthCheck, useListProjects, useReviewProjectVersion, useGetProjectAnalytics, useStartAppsScriptPreparation,
 } from '@workspace/api-client-react';
 import type { AppsScriptDeployment, AppsScriptDraft, AppsScriptPreparedRequirements } from '@workspace/api-client-react';
 import { ArrowRight, ChevronDown, CircleAlert, Database, Globe2, LoaderCircle, LockKeyhole, RefreshCw, ScanEye, ShieldCheck, X } from 'lucide-react';
@@ -18,6 +18,8 @@ import { ReferenceFiles, formatBytes } from '@/components/reference-files';
 import { DeploymentCard } from '@/components/deployment-card';
 import { Mark } from '@/components/brand';
 import { useGoogleAuth } from '@/hooks/use-google-auth';
+import { useGenerationTracker } from '@/hooks/use-generation-tracker';
+import { GenerationStatus } from '@/components/generation-status';
 
 type Notice = { kind: 'conflict' | 'storage' | 'info'; text: string } | null;
 const SCOPE = 'project-scoped';
@@ -82,11 +84,31 @@ export default function Workspace() {
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
   const scope = [SCOPE, epoch] as const;
 
-  const generate = useGenerateAppsScript({ mutation: { gcTime: 0 }, request: { headers } });
-  const prepare = usePrepareAppsScript({ mutation: { gcTime: 0 }, request: { headers } });
+  const generate = useStartAppsScriptGeneration({ mutation: { gcTime: 0, retry: false }, request: { headers } });
+  const prepare = useStartAppsScriptPreparation({ mutation: { gcTime: 0, retry: false }, request: { headers } });
   const deploy = useDeployAppsScript({ mutation: { gcTime: 0 }, request: { headers } });
   const review = useReviewProjectVersion({ mutation: { gcTime: 0 }, request: { headers } });
   resetMutationsRef.current = () => { generate.reset(); prepare.reset(); deploy.reset(); review.reset(); };
+  const tracker = useGenerationTracker({
+    token, epoch,
+    onUnauthorized: () => { setToken(null); setAuthMessage('Reconnect Google to see the generation result. Reconnecting does not cancel the job.'); },
+    onCompleted: (job) => {
+      if (job.draft) {
+        const result = job.draft;
+        setDraft(result); setPrepared(null); setConfirmedDescription(''); setApproved(false);
+        if (result.projectId) {
+          setSelectedId(result.projectId); setSelectedVersion(result.version ?? null); invalidateProject(result.projectId);
+        } else setNotice({ kind: 'storage', text: 'Your draft is ready but was not saved to project history. Review it before it expires.' });
+      }
+      if (job.prepared) { setPrepared(job.prepared); setConfirmedDescription(job.prepared.description); }
+    },
+  });
+  const [refreshingProjects, setRefreshingProjects] = useState(false);
+  useEffect(() => {
+    if (tracker.job?.state === 'running') {
+      generate.reset(); prepare.reset(); setNotice(null);
+    }
+  }, [tracker.job?.id, tracker.job?.state]);
 
   const projectsQuery = useListProjects({
     query: { queryKey: [...scope, ...getListProjectsQueryKey()], enabled: !!token, staleTime: 20_000, refetchOnWindowFocus: true, retry: false },
@@ -175,7 +197,7 @@ export default function Workspace() {
   const maxFiles = config?.maxFileCount ?? 5;
   const maxFileSize = config?.maxFileSizeBytes ?? 10 * 1024 * 1024;
   const maxChars = config?.maxDescriptionCharacters ?? 200000;
-  const busy = generate.isPending || prepare.isPending || deploy.isPending || review.isPending;
+  const busy = tracker.busy || generate.isPending || prepare.isPending || deploy.isPending || review.isPending;
   const isUpdate = !!selectedId;
   const updateReady = !isUpdate || (!!viewVersion && !!latestVersion);
   const canGenerate = !!config?.googleClientId && !!config?.claudeReady && !!token && description.trim().length >= 10 && !busy && !draft && updateReady;
@@ -195,10 +217,11 @@ export default function Workspace() {
     if (status === 401) { setToken(null); setAuthMessage('Google rejected the session. Reconnect and try again; your description is still here.'); }
     else if (status === 409 && fromReview) { invalidateProject(projectId); setNotice({ kind: 'conflict', text: 'This version was already sent to Google, so it cannot be re-approved. Request a change to create a new version instead.' }); }
     else if (status === 409) { invalidateProject(projectId); setNotice({ kind: 'conflict', text: 'This project changed in another session. History has been refreshed. Review the latest version, then submit your change again.' }); }
-    else if (status === 503) setNotice({ kind: 'storage', text: 'Project storage is unavailable right now. Nothing was saved. Try again shortly.' });
+    else if (status === 503) setNotice({ kind: 'info', text: errMessage(error) });
   }
 
   function clearWork() {
+    tracker.dismiss();
     setDescription(''); setFiles([]); setFileError(''); setDraft(null); setPrepared(null); setConfirmedDescription(''); setApproved(false); setNotice(null);
     resetMutationsRef.current();
   }
@@ -255,21 +278,14 @@ export default function Workspace() {
     setFileError(''); setNotice(null); setApproved(false); deploy.reset();
     const projectId = selectedId;
     const updateFields = projectId && viewVersion && latestVersion ? { projectId, baseVersion: viewVersion, expectedVersion: latestVersion } : {};
-    generate.mutate({ data: { description, ...(prepared ? { preparationToken: prepared.preparationToken, confirmedDescription } : files.length ? { files } : {}), ...updateFields } }, {
+    const requestId = tracker.start();
+    generate.mutate({ data: { requestId, description, ...(prepared ? { preparationToken: prepared.preparationToken, confirmedDescription } : files.length ? { files } : {}), ...updateFields } }, {
       onSuccess: (result) => {
-        setDraft(result);
-        setPrepared(null);
-        setConfirmedDescription('');
+        tracker.acceptJob(result);
         generate.reset();
-        if (result.projectId) {
-          setSelectedId(result.projectId);
-          setSelectedVersion(result.version ?? null);
-          invalidateProject(result.projectId);
-        } else {
-          setNotice({ kind: 'storage', text: 'This draft was not saved to project history. You can still review and deploy it before it expires.' });
-        }
+        void tracker.refresh();
       },
-      onError: (error) => handleApiError(error, projectId),
+      onError: (error) => { if (tracker.startFailed(error)) generate.reset(); else handleApiError(error, projectId); },
     });
   }
 
@@ -278,12 +294,24 @@ export default function Workspace() {
     setNotice(null); setApproved(false); generate.reset(); deploy.reset();
     const projectId = selectedId;
     const updateFields = projectId && viewVersion && latestVersion ? { projectId, baseVersion: viewVersion, expectedVersion: latestVersion } : {};
-    prepare.mutate({ data: { description, ...(files.length ? { files } : {}), ...updateFields } }, {
+    const requestId = tracker.start();
+    prepare.mutate({ data: { requestId, description, ...(files.length ? { files } : {}), ...updateFields } }, {
       onSuccess: (result) => {
-        setPrepared(result); setConfirmedDescription(result.description); prepare.reset();
+        tracker.acceptJob(result); prepare.reset(); void tracker.refresh();
       },
-      onError: (error) => handleApiError(error, projectId),
+      onError: (error) => { if (tracker.startFailed(error)) prepare.reset(); else handleApiError(error, projectId); },
     });
+  }
+
+  async function refreshProjects() {
+    if (!token || refreshingProjects) return;
+    setRefreshingProjects(true);
+    try {
+      await Promise.all([
+        projectsQuery.refetch(), ...(dateValidation ? [] : [analyticsQuery.refetch()]), todayQuery.refetch(), tracker.refresh(),
+        ...(selectedId ? [detailQuery.refetch(), ...(viewVersion ? [versionQuery.refetch()] : [])] : []),
+      ]);
+    } finally { setRefreshingProjects(false); }
   }
 
   function reviewVersion() {
@@ -391,6 +419,8 @@ export default function Workspace() {
               projectsLoading={projectsQuery.isLoading}
               projectsError={projectsQuery.isError && errStatus(projectsQuery.error) !== 401 ? (errStatus(projectsQuery.error) === 503 ? 'Project storage is unavailable right now.' : 'Projects could not be loaded.') : null}
               onRetryProjects={() => projectsQuery.refetch()}
+              projectsRefreshing={refreshingProjects}
+              onRefreshProjects={refreshProjects}
               selectedId={selectedId}
               detail={detailQuery.data?.project.id === selectedId ? detailQuery.data : undefined}
               detailLoading={detailQuery.isLoading}
@@ -458,6 +488,11 @@ export default function Workspace() {
               </div>
 
               <div className="border-t border-[#e9e4d9] bg-[#f8f6ef] px-5 py-5">
+                <div className="mb-4">
+                  <GenerationStatus job={tracker.job} connecting={tracker.connecting} connectionLost={tracker.connectionLost}
+                    notificationsEnabled={tracker.notificationsEnabled} onEnableNotifications={tracker.enableNotifications} onDismiss={tracker.dismiss} />
+                  {tracker.startMessage && <p role="status" className="mt-3 text-[12px] leading-5 text-[#546c61]">{tracker.startMessage}</p>}
+                </div>
                 {actionError && (
                   <div role="alert" data-testid="status-deploy-error" className="mb-4 flex items-start gap-2.5 rounded-lg border border-[#e8c8bb] bg-[#fff1ea] px-3.5 py-3 text-[11px] leading-5 text-[#8b4e3d]">
                     <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#ba5e47]" />
@@ -482,12 +517,12 @@ export default function Workspace() {
                   <div>
                     <button type="button" data-testid="button-prepare-requirements" disabled={!canGenerate} onClick={prepareRequirements}
                       className="mb-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-[#9cb3a0] px-4 py-3 text-[12px] font-bold text-[#245c4b] transition hover:bg-[#eaf2e9] disabled:cursor-not-allowed disabled:opacity-50">
-                      {prepare.isPending ? <><LoaderCircle size={15} className="mr-2 animate-spin" />Preparing requirements</> : 'Prepare & edit requirements first (optional)'}
+                      {prepare.isPending || tracker.job?.state === 'running' && tracker.job.kind === 'preparation' ? <><LoaderCircle size={15} className="mr-2 animate-spin" />Preparing requirements</> : 'Prepare & edit requirements first (optional)'}
                     </button>
                     <div className="flex flex-col gap-2.5 sm:flex-row">
                     <button type="submit" data-testid="button-generate" disabled={!canGenerate}
                       className="group flex h-[50px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-[#df785b] px-5 text-[13px] font-bold text-[#fffaf4] shadow-[0_6px_16px_-8px_rgba(178,87,63,.65)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#cd674d] active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#d5d0c5] disabled:text-[#f8f5ed] disabled:shadow-none">
-                      {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />{isUpdate ? 'Building new version in phases' : 'Generating app in phases'}</> : <>{isUpdate ? 'Generate new version' : 'Generate for review'} <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
+                      {generate.isPending || tracker.job?.state === 'running' && tracker.job.kind === 'generation' ? <><LoaderCircle size={16} className="animate-spin" />{isUpdate ? 'Building new version in phases' : 'Generating app in phases'}</> : <>{isUpdate ? 'Generate new version' : 'Generate for review'} <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
                     </button>
                     {isUpdate && (
                       <button type="button" data-testid="button-review-version" disabled={!savedVersion || !!savedVersion.deployment || busy || !token} title={savedVersion?.deployment ? 'Already deployed. Request a change to create a new version.' : undefined} onClick={reviewVersion}

@@ -7,6 +7,7 @@
  */
 
 export interface AppsScriptPreparationInput {
+  requestId?: string;
   projectId?: string;
   /** @minimum 1 */
   baseVersion?: number;

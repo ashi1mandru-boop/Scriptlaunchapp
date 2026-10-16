@@ -26,8 +26,11 @@ import type {
   AppsScriptDeployment,
   AppsScriptDraft,
   AppsScriptGenerationInput,
+  AppsScriptJob,
+  AppsScriptJobStatus,
   AppsScriptPreparationInput,
   AppsScriptPreparedRequirements,
+  GetAppsScriptJobParams,
   GetProjectAnalyticsParams,
   HealthStatus,
   ProjectAnalytics,
@@ -605,6 +608,9 @@ export const getPrepareAppsScriptUrl = () => {
  */
 export const prepareAppsScript = async (appsScriptPreparationInput: AppsScriptPreparationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptPreparedRequirements> => {
     const formData = new FormData();
+if(appsScriptPreparationInput.requestId !== undefined) {
+ formData.append(`requestId`, appsScriptPreparationInput.requestId);
+ }
 if(appsScriptPreparationInput.projectId !== undefined) {
  formData.append(`projectId`, appsScriptPreparationInput.projectId);
  }
@@ -680,6 +686,278 @@ export const usePrepareAppsScript = <TError = ErrorType<ApiError | void>,
       return useMutation(getPrepareAppsScriptMutationOptions(options));
     }
 
+export const getGetAppsScriptJobUrl = (params?: GetAppsScriptJobParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/apps-script/jobs?${stringifiedParams}` : `/api/apps-script/jobs`
+}
+
+/**
+ * @summary Recover the latest account generation or preparation and its outcome
+ */
+export const getAppsScriptJob = async (params?: GetAppsScriptJobParams, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptJobStatus> => {
+
+  return customFetch<AppsScriptJobStatus>(getGetAppsScriptJobUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAppsScriptJobQueryKey = (params?: GetAppsScriptJobParams,) => {
+    return [
+    `/api/apps-script/jobs`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAppsScriptJobQueryOptions = <TData = Awaited<ReturnType<typeof getAppsScriptJob>>, TError = ErrorType<void>>(params?: GetAppsScriptJobParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAppsScriptJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAppsScriptJobQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAppsScriptJob>>> = ({ signal }) => getAppsScriptJob(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAppsScriptJob>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAppsScriptJobQueryResult = NonNullable<Awaited<ReturnType<typeof getAppsScriptJob>>>
+export type GetAppsScriptJobQueryError = ErrorType<void>
+
+
+/**
+ * @summary Recover the latest account generation or preparation and its outcome
+ */
+
+export function useGetAppsScriptJob<TData = Awaited<ReturnType<typeof getAppsScriptJob>>, TError = ErrorType<void>>(
+ params?: GetAppsScriptJobParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAppsScriptJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAppsScriptJobQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartAppsScriptGenerationUrl = () => {
+
+
+
+
+  return `/api/apps-script/jobs/generate`
+}
+
+/**
+ * @summary Start or reconnect to background generation without a long HTTP request
+ */
+export const startAppsScriptGeneration = async (appsScriptGenerationInput: AppsScriptGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptJob> => {
+    const formData = new FormData();
+if(appsScriptGenerationInput.requestId !== undefined) {
+ formData.append(`requestId`, appsScriptGenerationInput.requestId);
+ }
+if(appsScriptGenerationInput.preparationToken !== undefined) {
+ formData.append(`preparationToken`, appsScriptGenerationInput.preparationToken);
+ }
+if(appsScriptGenerationInput.confirmedDescription !== undefined) {
+ formData.append(`confirmedDescription`, appsScriptGenerationInput.confirmedDescription);
+ }
+if(appsScriptGenerationInput.projectId !== undefined) {
+ formData.append(`projectId`, appsScriptGenerationInput.projectId);
+ }
+if(appsScriptGenerationInput.baseVersion !== undefined) {
+ formData.append(`baseVersion`, appsScriptGenerationInput.baseVersion.toString())
+ }
+if(appsScriptGenerationInput.expectedVersion !== undefined) {
+ formData.append(`expectedVersion`, appsScriptGenerationInput.expectedVersion.toString())
+ }
+formData.append(`description`, appsScriptGenerationInput.description);
+if(appsScriptGenerationInput.files !== undefined) {
+ appsScriptGenerationInput.files.forEach(value => formData.append(`files`, value));
+ }
+
+  return customFetch<AppsScriptJob>(getStartAppsScriptGenerationUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getStartAppsScriptGenerationMutationKey = () => ['startAppsScriptGeneration'] as const;
+
+export const getStartAppsScriptGenerationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAppsScriptGeneration>>, TError,StartAppsScriptGenerationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startAppsScriptGeneration>>, TError,StartAppsScriptGenerationMutationVariables, TContext> => {
+
+const mutationKey = getStartAppsScriptGenerationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startAppsScriptGeneration>>, StartAppsScriptGenerationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startAppsScriptGeneration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartAppsScriptGenerationMutationResult = NonNullable<Awaited<ReturnType<typeof startAppsScriptGeneration>>>
+    export type StartAppsScriptGenerationMutationBody = BodyType<AppsScriptGenerationInput>
+    export type StartAppsScriptGenerationMutationError = ErrorType<unknown>
+    export type StartAppsScriptGenerationMutationVariables = {data: BodyType<AppsScriptGenerationInput>}
+
+    /**
+ * @summary Start or reconnect to background generation without a long HTTP request
+ */
+export const useStartAppsScriptGeneration = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAppsScriptGeneration>>, TError,StartAppsScriptGenerationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startAppsScriptGeneration>>,
+        TError,
+        StartAppsScriptGenerationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartAppsScriptGenerationMutationOptions(options));
+    }
+
+export const getStartAppsScriptPreparationUrl = () => {
+
+
+
+
+  return `/api/apps-script/jobs/prepare`
+}
+
+/**
+ * @summary Start or reconnect to background requirements preparation
+ */
+export const startAppsScriptPreparation = async (appsScriptPreparationInput: AppsScriptPreparationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptJob> => {
+    const formData = new FormData();
+if(appsScriptPreparationInput.requestId !== undefined) {
+ formData.append(`requestId`, appsScriptPreparationInput.requestId);
+ }
+if(appsScriptPreparationInput.projectId !== undefined) {
+ formData.append(`projectId`, appsScriptPreparationInput.projectId);
+ }
+if(appsScriptPreparationInput.baseVersion !== undefined) {
+ formData.append(`baseVersion`, appsScriptPreparationInput.baseVersion.toString())
+ }
+if(appsScriptPreparationInput.expectedVersion !== undefined) {
+ formData.append(`expectedVersion`, appsScriptPreparationInput.expectedVersion.toString())
+ }
+formData.append(`description`, appsScriptPreparationInput.description);
+if(appsScriptPreparationInput.files !== undefined) {
+ appsScriptPreparationInput.files.forEach(value => formData.append(`files`, value));
+ }
+
+  return customFetch<AppsScriptJob>(getStartAppsScriptPreparationUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getStartAppsScriptPreparationMutationKey = () => ['startAppsScriptPreparation'] as const;
+
+export const getStartAppsScriptPreparationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAppsScriptPreparation>>, TError,StartAppsScriptPreparationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startAppsScriptPreparation>>, TError,StartAppsScriptPreparationMutationVariables, TContext> => {
+
+const mutationKey = getStartAppsScriptPreparationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startAppsScriptPreparation>>, StartAppsScriptPreparationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startAppsScriptPreparation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartAppsScriptPreparationMutationResult = NonNullable<Awaited<ReturnType<typeof startAppsScriptPreparation>>>
+    export type StartAppsScriptPreparationMutationBody = BodyType<AppsScriptPreparationInput>
+    export type StartAppsScriptPreparationMutationError = ErrorType<unknown>
+    export type StartAppsScriptPreparationMutationVariables = {data: BodyType<AppsScriptPreparationInput>}
+
+    /**
+ * @summary Start or reconnect to background requirements preparation
+ */
+export const useStartAppsScriptPreparation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAppsScriptPreparation>>, TError,StartAppsScriptPreparationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startAppsScriptPreparation>>,
+        TError,
+        StartAppsScriptPreparationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartAppsScriptPreparationMutationOptions(options));
+    }
+
 export const getGenerateAppsScriptUrl = () => {
 
 
@@ -694,6 +972,9 @@ export const getGenerateAppsScriptUrl = () => {
  */
 export const generateAppsScript = async (appsScriptGenerationInput: AppsScriptGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AppsScriptDraft> => {
     const formData = new FormData();
+if(appsScriptGenerationInput.requestId !== undefined) {
+ formData.append(`requestId`, appsScriptGenerationInput.requestId);
+ }
 if(appsScriptGenerationInput.preparationToken !== undefined) {
  formData.append(`preparationToken`, appsScriptGenerationInput.preparationToken);
  }

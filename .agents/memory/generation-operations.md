@@ -11,3 +11,9 @@ Apply cancellable overall deadlines only to pre-save computation. A timed-out re
 **Why:** Expiring a lock does not cancel underlying work. A retry can overlap late writes, create duplicate projects, or consume approval twice.
 
 **How to apply:** Preserve these rules when adding queues, cancellation, retries or additional generation steps. Never promise a live-site fix until the corrected build is published.
+
+Generation must remain visibly tracked until a confirmed terminal outcome. A dropped web request means the outcome is unknown, not that generation failed; reconnect to account-owned work instead of automatically starting another run. Keep a persistent completion notice even when browser notifications are unavailable or denied.
+
+**Why:** The user could not tell whether a long-brief project had completed, then received a misleading failure message when another submission collided with the still-running work. They explicitly requested progress and completion notifications.
+
+**How to apply:** Recover status and the reviewable result after reconnecting; distinguish connection loss from a real failure. Keep source approval and Google deployment separate from generation completion. Offer internal project refresh that preserves the brief and current Google connection. This request does not call for persisting Google access tokens in browser storage.

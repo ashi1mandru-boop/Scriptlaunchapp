@@ -39,134 +39,22 @@ export interface AppsScriptConfig {
   oauthScopes: string[];
 }
 
-export interface AppsScriptGenerationInput {
-  /** @pattern ^[a-f0-9]{64}$ */
-  preparationToken?: string;
-  /**
-     * @minLength 10
-     * @maxLength 200000
-     */
-  confirmedDescription?: string;
-  projectId?: string;
-  /** @minimum 1 */
-  baseVersion?: number;
-  /** @minimum 1 */
-  expectedVersion?: number;
-  /**
-     * @minLength 10
-     * @maxLength 200000
-     */
-  description: string;
-  /** @maxItems 5 */
-  files?: Blob[];
-}
-
-export interface AppsScriptPreparationInput {
-  projectId?: string;
-  /** @minimum 1 */
-  baseVersion?: number;
-  /** @minimum 1 */
-  expectedVersion?: number;
-  /**
-     * @minLength 10
-     * @maxLength 200000
-     */
-  description: string;
-  /** @maxItems 5 */
-  files?: Blob[];
-}
-
-export type AppsScriptInputProcessingCountMethod = typeof AppsScriptInputProcessingCountMethod[keyof typeof AppsScriptInputProcessingCountMethod];
+export type AppsScriptJobKind = typeof AppsScriptJobKind[keyof typeof AppsScriptJobKind];
 
 
-export const AppsScriptInputProcessingCountMethod = {
-  'conservative-utf8': 'conservative-utf8',
+export const AppsScriptJobKind = {
+  generation: 'generation',
+  preparation: 'preparation',
 } as const;
 
-export interface AppsScriptInputProcessing {
-  /** @maxLength 200000 */
-  originalDescription?: string;
-  confirmed?: boolean;
-  /** @minimum 0 */
-  originalCharacters: number;
-  /** @minimum 0 */
-  originalReferenceCharacters: number;
-  condensed: boolean;
-  /** @minimum 0 */
-  inputTokenUpperBound: number;
-  /** @minimum 1 */
-  inputTokenBudget: number;
-  countMethod: AppsScriptInputProcessingCountMethod;
-  /** @maxLength 200000 */
-  preparedDescription: string;
-}
-
-export interface AppsScriptPreparedRequirements {
-  /** @pattern ^[a-f0-9]{64}$ */
-  preparationToken: string;
-  expiresAt: string;
-  /** @maxLength 200000 */
-  originalDescription: string;
-  /** @maxLength 200000 */
-  description: string;
-  inputProcessing: AppsScriptInputProcessing;
-  /** @minimum 0 */
-  fixedTokenUpperBound: number;
-}
-
-export interface AppsScriptDeployment {
-  /** Google deployment succeeded but project history could not be updated */
-  storageWarning?: string;
-  /** Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors */
-  publicDemo?: boolean;
-  scriptId: string;
-  deploymentId: string;
-  webAppUrl: string;
-  editorUrl: string;
-  title: string;
-}
-
-export type AppsScriptSourceType = typeof AppsScriptSourceType[keyof typeof AppsScriptSourceType];
+export type AppsScriptJobState = typeof AppsScriptJobState[keyof typeof AppsScriptJobState];
 
 
-export const AppsScriptSourceType = {
-  SERVER_JS: 'SERVER_JS',
-  HTML: 'HTML',
-  JSON: 'JSON',
+export const AppsScriptJobState = {
+  running: 'running',
+  completed: 'completed',
+  failed: 'failed',
 } as const;
-
-export interface AppsScriptSource {
-  /**
-     * @minLength 1
-     * @maxLength 61
-     */
-  name: string;
-  type: AppsScriptSourceType;
-  /**
-     * @minLength 1
-     * @maxLength 1000000
-     */
-  source: string;
-}
-
-export interface AppsScriptHelpGuide {
-  /**
-     * @minimum 3
-     * @maximum 6
-     */
-  stepCount: number;
-  /**
-     * @minimum 3
-     * @maximum 6
-     */
-  screenshotCount: number;
-  previewOnly: true;
-}
-
-export interface AppsScriptCapability {
-  service: string;
-  description: string;
-}
 
 export type AppsScriptPreparationByteBudget = typeof AppsScriptPreparationByteBudget[keyof typeof AppsScriptPreparationByteBudget];
 
@@ -198,6 +86,73 @@ export interface AppsScriptPreparation {
   outputTokensPerResponse: AppsScriptPreparationOutputTokensPerResponse;
 }
 
+export type AppsScriptInputProcessingCountMethod = typeof AppsScriptInputProcessingCountMethod[keyof typeof AppsScriptInputProcessingCountMethod];
+
+
+export const AppsScriptInputProcessingCountMethod = {
+  'conservative-utf8': 'conservative-utf8',
+} as const;
+
+export interface AppsScriptInputProcessing {
+  /** @maxLength 200000 */
+  originalDescription?: string;
+  confirmed?: boolean;
+  /** @minimum 0 */
+  originalCharacters: number;
+  /** @minimum 0 */
+  originalReferenceCharacters: number;
+  condensed: boolean;
+  /** @minimum 0 */
+  inputTokenUpperBound: number;
+  /** @minimum 1 */
+  inputTokenBudget: number;
+  countMethod: AppsScriptInputProcessingCountMethod;
+  /** @maxLength 200000 */
+  preparedDescription: string;
+}
+
+export interface AppsScriptHelpGuide {
+  /**
+     * @minimum 3
+     * @maximum 6
+     */
+  stepCount: number;
+  /**
+     * @minimum 3
+     * @maximum 6
+     */
+  screenshotCount: number;
+  previewOnly: true;
+}
+
+export type AppsScriptSourceType = typeof AppsScriptSourceType[keyof typeof AppsScriptSourceType];
+
+
+export const AppsScriptSourceType = {
+  SERVER_JS: 'SERVER_JS',
+  HTML: 'HTML',
+  JSON: 'JSON',
+} as const;
+
+export interface AppsScriptSource {
+  /**
+     * @minLength 1
+     * @maxLength 61
+     */
+  name: string;
+  type: AppsScriptSourceType;
+  /**
+     * @minLength 1
+     * @maxLength 1000000
+     */
+  source: string;
+}
+
+export interface AppsScriptCapability {
+  service: string;
+  description: string;
+}
+
 export interface AppsScriptDraft {
   projectId?: string;
   /** @minimum 1 */
@@ -219,6 +174,91 @@ export interface AppsScriptDraft {
   expiresAt: string;
   /** @pattern ^[a-f0-9]{64}$ */
   reviewToken: string;
+}
+
+export interface AppsScriptPreparedRequirements {
+  /** @pattern ^[a-f0-9]{64}$ */
+  preparationToken: string;
+  expiresAt: string;
+  /** @maxLength 200000 */
+  originalDescription: string;
+  /** @maxLength 200000 */
+  description: string;
+  inputProcessing: AppsScriptInputProcessing;
+  /** @minimum 0 */
+  fixedTokenUpperBound: number;
+}
+
+export interface AppsScriptJob {
+  id: string;
+  kind: AppsScriptJobKind;
+  state: AppsScriptJobState;
+  stage: string;
+  message: string;
+  startedAt: string;
+  updatedAt: string;
+  finishedAt?: string;
+  projectId?: string;
+  version?: number;
+  errorStatus?: number;
+  errorCode?: string;
+  draft?: AppsScriptDraft;
+  prepared?: AppsScriptPreparedRequirements;
+}
+
+export interface AppsScriptJobStatus {
+  job: AppsScriptJob | null;
+}
+
+export interface AppsScriptGenerationInput {
+  requestId?: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  preparationToken?: string;
+  /**
+     * @minLength 10
+     * @maxLength 200000
+     */
+  confirmedDescription?: string;
+  projectId?: string;
+  /** @minimum 1 */
+  baseVersion?: number;
+  /** @minimum 1 */
+  expectedVersion?: number;
+  /**
+     * @minLength 10
+     * @maxLength 200000
+     */
+  description: string;
+  /** @maxItems 5 */
+  files?: Blob[];
+}
+
+export interface AppsScriptPreparationInput {
+  requestId?: string;
+  projectId?: string;
+  /** @minimum 1 */
+  baseVersion?: number;
+  /** @minimum 1 */
+  expectedVersion?: number;
+  /**
+     * @minLength 10
+     * @maxLength 200000
+     */
+  description: string;
+  /** @maxItems 5 */
+  files?: Blob[];
+}
+
+export interface AppsScriptDeployment {
+  /** Google deployment succeeded but project history could not be updated */
+  storageWarning?: string;
+  /** Public app runs as its deploying owner; the owner must run initializeProjectData and approve permissions once before sharing with anonymous visitors */
+  publicDemo?: boolean;
+  scriptId: string;
+  deploymentId: string;
+  webAppUrl: string;
+  editorUrl: string;
+  title: string;
 }
 
 export interface AppsScriptApprovalInput {
@@ -285,5 +325,9 @@ endDate?: string;
  * IANA timezone used for calendar days.
  */
 timeZone?: string;
+};
+
+export type GetAppsScriptJobParams = {
+jobId?: string;
 };
 

@@ -33,7 +33,7 @@ export function assembleHtmlFiles(files: AppFile[]): AppFile[] {
     ? { ...file, source: expand(file, ["Index"]) } : file);
 }
 
-export async function generateInPhases(brief: string, request: Request, signal?: AbortSignal) {
+export async function generateInPhases(brief: string, request: Request, signal?: AbortSignal, progress?: (stage: string, message: string) => Promise<void>) {
   async function phase(system: string, prompt: string, format: "json" | "source" = "json") {
     signal?.throwIfAborted();
     return collectGenerationResponse([{ role: "user", content: prompt }], async messages => {
@@ -55,6 +55,7 @@ CURRENT PHASE: Analyze the entire supplied brief before writing source. Return O
 {"title":"...","contracts":"shared interfaces and initialization order","files":[{"name":"Code","type":"SERVER_JS","responsibilities":"requirements implemented here"}]}.
 ${layoutRules}
 Keep the plan under ${MAX_PLAN_BYTES} UTF-8 bytes. Help instructions are generated in a final phase against the actual assembled interface, not guessed now. Plan stable visible section IDs for help.`;
+  await progress?.("planning", "Planning the app's files, features, and shared interfaces.");
   const raw = parse(await phase(planSystem, brief));
   if (!raw || typeof raw !== "object" || Buffer.byteLength(JSON.stringify(raw), "utf8") > MAX_PLAN_BYTES) throw new Error("The generation plan exceeded its budget or was invalid. Nothing was deployed.");
   const plan = raw as Plan;
@@ -78,6 +79,7 @@ Keep the plan under ${MAX_PLAN_BYTES} UTF-8 bytes. Help instructions are generat
     return rank(a) - rank(b);
   });
   for (const file of orderedFiles) {
+    await progress?.("generating", `Writing file ${files.length + 1} of ${orderedFiles.length}: ${file.name}.`);
     const interfaces = files.filter(done => done.type === "SERVER_JS" || done.name === "Index")
       .map(done => `FILE ${done.name} (${done.type}):\n${done.source}`).join("\n\n");
     const text = await phase(`You implement one file of a Google Apps Script web app.
@@ -106,6 +108,7 @@ Completed phases: ${files.map(done => done.name).join(", ") || "none"}. Return o
   signal?.throwIfAborted();
   const assembled = assembleHtmlFiles(files);
   if (assembled.reduce((sum, file) => sum + file.source.length, 0) > MAX_BUNDLE_CHARACTERS) throw new Error("The assembled app exceeded its safe source budget. Nothing was deployed.");
+  await progress?.("help", "Writing help against the completed app interface.");
   const guide = parse(await phase(`You write screenshot help for an already completed Google Apps Script app.
 ${GENERATION_GUIDE_RULES}
 CURRENT PHASE: Return ONLY JSON {"guideSteps":[{"title":"Feature","instruction":"App-specific instructions","targetSelector":"#persistent-section","revealSelector":null,"previewActions":[]}]} with 2 to 5 steps.
