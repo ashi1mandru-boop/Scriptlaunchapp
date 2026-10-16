@@ -32,6 +32,14 @@ test("valid guides do not spend a repair request", async () => {
   assert.equal(result, app);
 });
 
+test("AI authorization failures during help repair reach the route instead of being hidden as guide errors", async () => {
+  const providerError = Object.assign(new Error("Provider authorization rejected"), { status: 401 });
+  let captures = 0;
+  await assert.rejects(attachHelpWithRecovery(app, [], [], async () => { throw providerError; },
+    async sameApp => { captures++; return sameApp; }), error => error === providerError);
+  assert.equal(captures, 0);
+});
+
 test("one repair receives exact original source and failing selectors without rewriting the app", async () => {
   let repairs = 0;
   let captures = 0;

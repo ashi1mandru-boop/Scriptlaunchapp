@@ -5,6 +5,7 @@ import { google } from "googleapis";
 import express from "express";
 import appsScriptRouter from "../src/routes/apps-script";
 import { OAUTH_SCOPES } from "../src/lib/apps-script/constants";
+import { aiAuthorizationBackoff, recordAiAuthorizationFailure } from "../src/lib/apps-script/ai-service-status";
 
 // Boundary mocks are isolated to this test process. No provider, database or
 // Google writes are contacted, and no runtime auth bypass is introduced.
@@ -60,4 +61,46 @@ test("real route permits repeated failed retries, distinguishes busy requests, a
     messages.create = async () => invalidResult;
     assert.equal((await call("/generate", "busy-owner")).status, 502, "The busy lock is released after failure");
   } finally { await new Promise<void>((resolve) => server.close(() => resolve())); }
+});
+
+test("AI authorization failure is a safe 503, not a Google-login 401 or generic 502, and repeated attempts back off", async () => {
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/apps-script`;
+  let providerCalls = 0;
+  messages.create = async () => {
+    providerCalls++;
+    throw Object.assign(new Error('ApiKey not approved; internal-provider-response'), { status: 401 });
+  };
+  try {
+    const call = () => {
+      const body = new FormData();
+      body.append("description", "Build a small inventory tool.");
+      return fetch(url + "/generate", { method: "POST", headers: { Authorization: "Bearer ai-auth-owner" }, body });
+    };
+    const first = await call();
+    assert.equal(first.status, 503);
+    const error = await first.json();
+    assert.equal(error.code, "ai_authorization_unavailable");
+    assert.match(error.error, /AI service.*authorization.*description and files are unchanged/);
+    assert.ok(!JSON.stringify(error).includes("internal-provider-response"));
+    assert.equal(first.headers.get("Retry-After"), "60");
+    const second = await call();
+    assert.equal(second.status, 503);
+    assert.equal(providerCalls, 1, "Rejected credentials must not trigger SDK or repeated-request retry storms");
+    const config = await fetch(url + "/config");
+    assert.equal((await config.json()).claudeReady, false, "Presence of secrets must not override a known authorization failure");
+  } finally {
+    messages.create = originalCreate;
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+test("authorization backoff expires, includes wrapped 403s, and ignores ordinary provider failures", () => {
+  const now = Date.now();
+  assert.equal(recordAiAuthorizationFailure({ cause: { status: 403 } }, now), true);
+  assert.equal(aiAuthorizationBackoff(now), 60);
+  assert.equal(aiAuthorizationBackoff(now + 60000), 0, "Restored credentials can be used again; no permanent lockout");
+  assert.equal(recordAiAuthorizationFailure({ status: 429 }, now + 60000), false);
+  assert.equal(recordAiAuthorizationFailure({ status: 500 }, now + 60000), false);
 });

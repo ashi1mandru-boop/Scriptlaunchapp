@@ -11,6 +11,7 @@ import { MAX_DESCRIPTION_CHARACTERS, GENERATION_INPUT_BUDGET, prepareGenerationI
 import { createPreparedRequirements, resolvePreparedRequirements } from "../lib/apps-script/prepared-requirements";
 import { claimProjectDeployment, finishProjectDeployment, getOwnedProject, getOwnedVersion, projectDatabase, projectFailure, ProjectError, saveProjectVersion } from "../lib/projects";
 import { AccountOperations, OperationError } from "../lib/apps-script/operation-guard";
+import { aiAuthorizationBackoff, AI_AUTHORIZATION_MESSAGE, recordAiAuthorizationFailure } from "../lib/apps-script/ai-service-status";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILE_COUNT, fields: 6, fieldSize: 1000000 } });
@@ -25,7 +26,7 @@ router.get("/apps-script/config", (_req, res) => {
   res.json(GetAppsScriptConfigResponse.parse({
     googleClientId: process.env.GOOGLE_OAUTH_CLIENT_ID ?? null,
     databaseConfigured: Boolean(process.env.MONGODB_URI),
-    claudeReady: Boolean(process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY && process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL),
+    claudeReady: Boolean(process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY && process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL) && aiAuthorizationBackoff() === 0,
     maxFileCount: MAX_FILE_COUNT, maxFileSizeBytes: MAX_FILE_SIZE,
     allowedExtensions: ALLOWED_EXTENSIONS, oauthScopes: OAUTH_SCOPES,
     maxDescriptionCharacters: MAX_DESCRIPTION_CHARACTERS, inputTokenBudget: GENERATION_INPUT_BUDGET,
@@ -67,6 +68,12 @@ router.post(["/apps-script/generate", "/apps-script/prepare"], (req, res, next) 
   let auth;
   try { auth = await validateGoogleAccess(accessToken); }
   catch { res.status(401).json({ error: "Google authorization is invalid, expired, or missing permissions. Reconnect Google and try again." }); return; }
+  const aiRetryAfter = aiAuthorizationBackoff();
+  if (aiRetryAfter) {
+    res.setHeader("Retry-After", aiRetryAfter);
+    res.status(503).json({ error: AI_AUTHORIZATION_MESSAGE, code: "ai_authorization_unavailable" });
+    return;
+  }
   const key = createHash("sha256").update(auth.owner).digest("hex");
   let operation;
   try { operation = operations.acquire(key, preparing ? "preparation" : "generation"); }
@@ -119,6 +126,11 @@ router.post(["/apps-script/generate", "/apps-script/prepare"], (req, res, next) 
     const storageError = projectFailure(error);
     const message = error instanceof Error ? error.message : "Generation failed.";
     req.log.warn({ failureKind: error instanceof Error ? error.name : "UnknownError", providerStatus: typeof error === "object" && error && "status" in error && typeof error.status === "number" ? error.status : undefined }, "Apps Script generation failed");
+    if (!storageError && recordAiAuthorizationFailure(error)) {
+      res.setHeader("Retry-After", aiAuthorizationBackoff());
+      res.status(503).json({ error: AI_AUTHORIZATION_MESSAGE, code: "ai_authorization_unavailable" });
+      return;
+    }
     res.status(storageError?.status ?? 502).json({ error: storageError?.message ?? `Generation failed: ${message}` });
   } finally { operation.finish(success); }
 });

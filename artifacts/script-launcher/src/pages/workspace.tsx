@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getGetProjectQueryKey, getGetProjectVersionQueryKey, getHealthCheckQueryKey, getListProjectsQueryKey, getGetProjectAnalyticsQueryKey,
+  getGetProjectQueryKey, getGetProjectVersionQueryKey, getHealthCheckQueryKey, getListProjectsQueryKey, getGetProjectAnalyticsQueryKey, getGetAppsScriptConfigQueryKey,
   useDeployAppsScript, useGenerateAppsScript, useGetAppsScriptConfig, useGetProject, useGetProjectVersion,
   useHealthCheck, useListProjects, useReviewProjectVersion, useGetProjectAnalytics, usePrepareAppsScript,
 } from '@workspace/api-client-react';
@@ -30,12 +30,16 @@ function errStatus(error: unknown): number | undefined {
   return typeof error === 'object' && error && 'status' in error ? Number((error as { status: unknown }).status) : undefined;
 }
 function errMessage(error: unknown) {
+  if (error && typeof error === 'object' && 'data' in error) {
+    const data = (error as { data: unknown }).data;
+    if (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string') return data.error;
+  }
   return error instanceof Error ? error.message : 'Please try again.';
 }
 
 export default function Workspace() {
   const queryClient = useQueryClient();
-  const configQuery = useGetAppsScriptConfig();
+  const configQuery = useGetAppsScriptConfig({ query: { queryKey: getGetAppsScriptConfigQueryKey(), refetchInterval: 60000 } });
   const healthQuery = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), refetchInterval: 45000 } });
   const config = configQuery.data;
 
@@ -317,7 +321,8 @@ export default function Workspace() {
     : savedVersion ? `${savedVersion.title} · saved v${savedVersion.version}` : 'No app loaded';
   const deployedUrl = draft ? undefined : savedVersion?.deployment?.webAppUrl ?? deployment?.webAppUrl;
   const actionError = generate.error || prepare.error || deploy.error || review.error;
-  const actionStatus = errStatus(actionError);
+  const aiUnavailable = Boolean(actionError && typeof actionError === 'object' && 'data' in actionError &&
+    (actionError.data as { code?: string } | null)?.code === 'ai_authorization_unavailable');
 
   return (
     <main className="min-h-[100dvh] bg-[#f5f1e8] text-[#18392f]">
@@ -326,8 +331,8 @@ export default function Workspace() {
         <header className="flex h-[68px] items-center justify-between gap-4 border-b border-[#18392f]/10">
           <div className="flex items-center gap-4"><Mark /><span className="hidden text-[12px] text-[#62766c] md:block">Maintain the small Google tools you own. Every Google write waits for your review.</span></div>
           <div data-testid="status-health" className="flex items-center gap-2 rounded-full border border-[#18392f]/10 bg-[#fbf8f1]/75 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#546c61]">
-            <span className={`h-1.5 w-1.5 rounded-full ${healthQuery.isError ? 'bg-[#c45b4c]' : healthQuery.isLoading ? 'animate-pulse bg-[#cf9a51]' : 'bg-[#44856d]'}`} />
-            {healthQuery.isLoading ? 'Checking service' : healthQuery.isError ? 'Service unavailable' : 'Generator online'}
+            <span className={`h-1.5 w-1.5 rounded-full ${healthQuery.isError || aiUnavailable ? 'bg-[#c45b4c]' : healthQuery.isLoading ? 'animate-pulse bg-[#cf9a51]' : 'bg-[#44856d]'}`} />
+            {healthQuery.isLoading ? 'Checking service' : aiUnavailable ? 'AI authorization unavailable' : healthQuery.isError ? 'Service unavailable' : 'Service online'}
             {healthQuery.isError && <button type="button" data-testid="button-retry-health" onClick={() => healthQuery.refetch()} aria-label="Retry service status" className="rounded p-0.5 hover:bg-[#eef0e8]"><RefreshCw size={12} /></button>}
           </div>
         </header>
@@ -364,7 +369,7 @@ export default function Workspace() {
                 </div>
               )}
               {config && !config.claudeReady && (
-                <p role="status" className="mt-3 flex items-start gap-2 rounded-lg bg-[#fbf2dc] px-3 py-2 text-[11px] leading-5 text-[#8a7954]"><CircleAlert size={14} className="mt-0.5 shrink-0" />Generation is not configured yet. Saved projects and reviews still work.</p>
+                <p role="status" className="mt-3 flex items-start gap-2 rounded-lg bg-[#fbf2dc] px-3 py-2 text-[11px] leading-5 text-[#8a7954]"><CircleAlert size={14} className="mt-0.5 shrink-0" />AI generation is unavailable or not configured. Status is checked again every minute. Saved projects and reviews still work.</p>
               )}
               {auth.authMessage && <p role="alert" data-testid="status-auth-message" className="mt-3 flex items-center gap-2 text-[11px] text-[#b95545]"><CircleAlert size={13} />{auth.authMessage}</p>}
               {config?.oauthScopes && config.oauthScopes.length > 0 && (
@@ -456,7 +461,7 @@ export default function Workspace() {
                 {actionError && (
                   <div role="alert" data-testid="status-deploy-error" className="mb-4 flex items-start gap-2.5 rounded-lg border border-[#e8c8bb] bg-[#fff1ea] px-3.5 py-3 text-[11px] leading-5 text-[#8b4e3d]">
                     <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#ba5e47]" />
-                    <span>{deploy.error ? 'Deployment did not finish. ' : review.error ? 'Review could not be opened. ' : prepare.error ? 'Requirements preparation did not finish. ' : 'Generation did not finish. '}{actionStatus === 503 ? 'Project storage is unavailable; nothing was saved.' : errMessage(actionError)}</span>
+                    <span>{deploy.error ? 'Deployment did not finish. ' : review.error ? 'Review could not be opened. ' : prepare.error ? 'Requirements preparation did not finish. ' : 'Generation did not finish. '}{errMessage(actionError)}</span>
                   </div>
                 )}
                 {draft ? (
