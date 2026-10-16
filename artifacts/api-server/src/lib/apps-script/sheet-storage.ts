@@ -1,4 +1,5 @@
 import type { GeneratedApp } from "./generate";
+import { MOVE_TO_PROJECT_TOOLBAR } from "./project-toolbar";
 
 export const PUBLIC_MANIFEST = {
   timeZone: "Etc/UTC",
@@ -145,7 +146,7 @@ class SheetLink extends HTMLElement {
 connectedCallback(){
 if(this.shadowRoot)return;
 var root=this.attachShadow({mode:"open"}),style=document.createElement("style");
-style.textContent=':host{position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;right:96px!important;z-index:2147482000;font:13px system-ui}a,button{font:inherit;display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:24px;background:white;color:#185444;border:1px solid #b9d3cb;text-decoration:none;box-sizing:border-box;cursor:pointer}a:focus-visible,button:focus-visible{outline:3px solid #e0a526}';
+style.textContent=':host{position:static!important;inset:auto!important;display:block!important;flex:0 0 auto;font:13px system-ui}a,button{font:inherit;display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:24px;background:white;color:#185444;border:1px solid #b9d3cb;text-decoration:none;box-sizing:border-box;cursor:pointer}a:focus-visible,button:focus-visible{outline:3px solid #e0a526}';
 root.appendChild(style);
 var control=document.createElement("button");control.type="button";control.textContent="Open Google Sheet";root.appendChild(control);
 function load(){
@@ -157,7 +158,7 @@ var a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener n
 }).withFailureHandler(failure).getProjectDataSheetLink();
 }
 function failure(){control.disabled=false;control.textContent="Sheet setup needed";control.title="The owner must open the Apps Script editor, run initializeProjectData once and approve Google permissions. Click to retry.";control.onclick=load}
-control.onclick=load;load();
+control.onclick=load;load();(${MOVE_TO_PROJECT_TOOLBAR})(this);
 }}
 customElements.define("sl-sheet-link",SheetLink);
 })();</script>${LINK_END}`;

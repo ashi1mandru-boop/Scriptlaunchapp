@@ -3,6 +3,8 @@ import { test, type TestContext } from "node:test";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { attachManageProject } from "../src/lib/apps-script/project-context";
+import { attachSheetStorage } from "../src/lib/apps-script/sheet-storage";
 import { attachScreenshotHelp, CapturePlanError, validateCaptureSteps } from "../src/lib/apps-script/capture-help";
 import { GENERATION_SYSTEM } from "../src/lib/apps-script/generation-prompt";
 import { helpFixture, multiTabApp, multiTabSteps, googleApp, googleSteps } from "./fixtures/complex-help";
@@ -198,8 +200,20 @@ test("capture deadline closes Chromium, reports timeout distinctly and releases 
   assert.ok(browsers.every(browser => !browser.isConnected()));
 });
 
-test("complex guide remains responsive with mouse, keyboard, completion, close and reopen navigation", { timeout: 90000 }, async () => {
-  const app = await attachScreenshotHelp(multiTabApp, multiTabSteps, []);
+test("complex guide remains responsive with mouse, keyboard, completion, close and reopen navigation", { timeout: 90000 }, async t => {
+  const pageErrors: string[] = [];
+  observeCapture(t, async () => {}, page => { page.on("pageerror", error => pageErrors.push(error.message)); });
+  const previousUrl = process.env.SCRIPTLAUNCH_PUBLIC_URL;
+  process.env.SCRIPTLAUNCH_PUBLIC_URL = "https://launcher.example.test/";
+  let managed;
+  try { managed = attachManageProject(multiTabApp, "layout-regression"); }
+  finally {
+    if (previousUrl === undefined) delete process.env.SCRIPTLAUNCH_PUBLIC_URL;
+    else process.env.SCRIPTLAUNCH_PUBLIC_URL = previousUrl;
+  }
+  const app = await attachScreenshotHelp(attachSheetStorage(managed), multiTabSteps, []).catch(error => {
+    throw new Error(`${error.message}; browser details: ${pageErrors.join("; ")}`);
+  });
   const html = app.files.find(file => file.name === "Index")!.source;
   const browser = await chromium.launch({
     executablePath: execFileSync("which", ["chromium"], { encoding: "utf8" }).trim(), headless: true, chromiumSandbox: true,
@@ -214,26 +228,27 @@ test("complex guide remains responsive with mouse, keyboard, completion, close a
       await page.goto("https://guide.invalid/");
       const guide = page.locator("sl-help-guide");
       const toggle = guide.locator(".bar button");
-      assert.equal(await guide.evaluate(el => getComputedStyle(el).position), "fixed", "Help must not be an app flex/grid item");
+      assert.equal(await guide.evaluate(el => el.parentElement?.id), "sl-project-tools", "All project controls share one toolbar");
+      assert.equal(await guide.evaluate(el => getComputedStyle(el).position), "static");
       assert.equal(await toggle.textContent(), "Help");
       const helpPosition = (await toggle.boundingBox())!;
-      assert.ok(helpPosition.y >= 0 && helpPosition.y <= 24, "Help stays at the top, not the bottom");
+      assert.ok(helpPosition.y >= 0 && helpPosition.y <= 160, "Help stays in the wrapping top toolbar");
       assert.ok(helpPosition.x > width / 2 && helpPosition.x + helpPosition.width <= width, "Help stays in the top-right corner");
       assert.equal(await guide.locator(".bar h2, .bar p").count(), 0, "No space-consuming help banner");
-      const layout = await guide.evaluate(el => {
-        const style = document.createElement("style");
-        style.textContent = "body{display:flex!important}body>sl-help-guide{position:relative;width:300px;margin:24px;padding:20px}";
-        document.head.appendChild(style);
-        const parent = el.parentNode!, next = el.nextSibling;
-        const rectangles = () => Array.from(document.body.children).filter(node => node !== el).map(node => node.getBoundingClientRect().toJSON());
-        const withHelp = rectangles();
-        parent.removeChild(el);
-        const withoutHelp = rectangles();
-        parent.insertBefore(el, next);
-        style.remove();
-        return { withHelp, withoutHelp };
-      });
-      assert.deepEqual(layout.withHelp, layout.withoutHelp, "Help cannot push app content aside, including in a flex layout");
+      const managePosition = (await page.getByRole("link", { name: "Manage Project" }).boundingBox())!;
+      const sheetPosition = (await page.locator("sl-sheet-link").getByRole("button").boundingBox())!;
+      const rectangles = [helpPosition, managePosition, sheetPosition];
+      for (let i = 0; i < rectangles.length; i++) {
+        const a = rectangles[i];
+        assert.ok(a.x >= 0 && a.x + a.width <= width, "Every control stays inside the viewport");
+        for (const b of rectangles.slice(i + 1)) {
+          assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+            "Manage Project, Sheet and Help must never overlap");
+        }
+      }
+      const toolbar = (await page.locator("#sl-project-tools").boundingBox())!;
+      const content = (await page.locator("#details").boundingBox())!;
+      assert.ok(content.y >= toolbar.y + toolbar.height, "Toolbar reserves space above the app");
       assert.equal(await toggle.getAttribute("aria-expanded"), "false");
       assert.equal(await guide.getByRole("dialog").count(), 0);
       const bannerHeight = (await guide.locator(".banner").boundingBox())!.height;

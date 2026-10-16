@@ -1,10 +1,10 @@
 import { Script } from "node:vm";
 import { batchProcess, createAiClient, GENERATION_MODEL } from "./ai-client";
-import { GENERATION_SYSTEM, generationUserMessage } from "./generation-prompt";
+import { generationUserMessage } from "./generation-prompt";
 import { confirmGenerationInput, prepareGenerationInput, type InputProcessing, type PreparedGenerationInput } from "./prepare-input";
 import { attachHelpWithRecovery, GUIDE_REPAIR_SYSTEM } from "./guide-recovery";
 import { attachScreenshotHelp } from "./capture-help";
-import { collectGenerationResponse } from "./generation-response";
+import { generateInPhases } from "./phased-generation";
 import type { InputPreparation } from "./prepare-compact-input";
 import { attachManageProject, projectSourceContext } from "./project-context";
 import { attachSheetStorage, hasEditablePublicSheet, isPublicApp, PUBLIC_MANIFEST } from "./sheet-storage";
@@ -63,26 +63,17 @@ export async function generateApp(description: string, references: string, proje
   // context after checking the budget or rewrite confirmed requirements.
   const prepared = confirmedInput ? confirmGenerationInput(confirmedInput, confirmedInput.description) : await prepareGenerationInput(description, generationReferences(references, base), undefined, signal);
   const client = createAiClient();
-  const text = await collectGenerationResponse([{
-      role: "user",
-      content: generationUserMessage(prepared.description, prepared.references),
-    }], async (messages) => {
+  const data = await generateInPhases(generationUserMessage(prepared.description, prepared.references), async (system, messages) => {
       const [message] = await batchProcess([messages], (input) => {
         signal?.throwIfAborted();
         return client.messages.create({
-          model: GENERATION_MODEL, max_tokens: 8192, system: GENERATION_SYSTEM, messages: input,
+          model: GENERATION_MODEL, max_tokens: 8192, system, messages: input,
         }, { signal });
       });
       return message;
-    });
-  let data: unknown;
-  try {
-    data = JSON.parse(text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim());
-  } catch {
-    throw new Error("Claude returned invalid project code. Please try again with a more specific description.");
-  }
+    }, signal);
   if (!data || typeof data !== "object") throw new Error("Claude returned an invalid app.");
-  const candidate = data as Record<string, unknown>;
+  const candidate = data;
   if (typeof candidate.title !== "string" || !Array.isArray(candidate.files) || candidate.files.length < 2 || candidate.files.length > 8) {
     throw new Error("Claude returned an incomplete app.");
   }
@@ -104,6 +95,14 @@ export async function generateApp(description: string, references: string, proje
       }
       try { new Script(item.source); }
       catch { throw new Error(`The generated ${item.name} script contains a syntax error. Please try again.`); }
+    }
+    if (item.type === "HTML") {
+      for (const script of item.source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+        const type = script[1].match(/\btype\s*=\s*["']([^"']+)["']/i)?.[1];
+        if (type && !["text/javascript", "application/javascript"].includes(type.toLowerCase())) continue;
+        try { new Script(script[2]); }
+        catch { throw new Error(`The generated ${item.name} client script contains a syntax error. No incomplete app was saved or deployed.`); }
+      }
     }
     names.add(item.name);
     return { name: item.name, type: item.type, source: item.source };

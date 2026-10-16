@@ -445,7 +445,7 @@ export default function Workspace() {
                   </div>
                   <p data-testid="input-token-estimate" className="mt-2 text-[11px] leading-5 text-[#62766c]">
                     Description UTF-8 safety bound: {new TextEncoder().encode(description).length.toLocaleString()} tokens before condensation (files and prompt overhead not included; not an exact token count).
-                    {' '}Code has a separate 8,192-token limit per response and bounded continuation for larger apps.
+                    {' '}Apps are planned first, then generated file by file within the 8,192-token response limit. Larger apps take longer and use more AI credits.
                   </p>
                 </div>
                 <ReferenceFiles files={files} allowedExtensions={allowedExtensions} maxFiles={maxFiles} maxFileSize={maxFileSize} disabled={busy} error={fileError}
@@ -482,7 +482,7 @@ export default function Workspace() {
                     <div className="flex flex-col gap-2.5 sm:flex-row">
                     <button type="submit" data-testid="button-generate" disabled={!canGenerate}
                       className="group flex h-[50px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-[#df785b] px-5 text-[13px] font-bold text-[#fffaf4] shadow-[0_6px_16px_-8px_rgba(178,87,63,.65)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#cd674d] active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-[#d5d0c5] disabled:text-[#f8f5ed] disabled:shadow-none">
-                      {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />{isUpdate ? 'Building new version' : 'Preparing app & screenshot guide'}</> : <>{isUpdate ? 'Generate new version' : 'Generate for review'} <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
+                      {generate.isPending ? <><LoaderCircle size={16} className="animate-spin" />{isUpdate ? 'Building new version in phases' : 'Generating app in phases'}</> : <>{isUpdate ? 'Generate new version' : 'Generate for review'} <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></>}
                     </button>
                     {isUpdate && (
                       <button type="button" data-testid="button-review-version" disabled={!savedVersion || !!savedVersion.deployment || busy || !token} title={savedVersion?.deployment ? 'Already deployed. Request a change to create a new version.' : undefined} onClick={reviewVersion}

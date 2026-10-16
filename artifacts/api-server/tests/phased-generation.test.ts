@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Message } from "@anthropic-ai/sdk/resources/messages";
+import { assembleHtmlFiles, generateInPhases } from "../src/lib/apps-script/phased-generation";
+
+const plan = {
+  title: "Equipment",
+  contracts: "listItems():[{id,name}]; #entries contains the list; load() initializes it; maximum 17 items.",
+  files: [
+    { name: "Code", type: "SERVER_JS", responsibilities: "doGet and all persistent add/edit/delete operations; enforce 17 items." },
+    { name: "Index", type: "HTML", responsibilities: "Page shell, #entries and #form; include Styles then Client." },
+    { name: "Styles", type: "HTML", responsibilities: "Responsive CSS." },
+    { name: "Client", type: "HTML", responsibilities: "Loading, failure handling, list and create/edit/delete controls." },
+  ],
+  guideSteps: [
+    { title: "Add", instruction: "Add an item.", targetSelector: "#form" },
+    { title: "Manage", instruction: "Review and edit items.", targetSelector: "#entries" },
+  ],
+};
+const sources = [
+  'function doGet(){return HtmlService.createHtmlOutputFromFile("Index")}',
+  '<html><head><!-- sl:include:Styles --></head><body><form id="form"></form><section id="entries"></section><!-- sl:include:Client --></body></html>',
+  "<style>body{color:navy}</style>",
+  "<script>function load(){return 17}load();</script>",
+];
+function response(value: unknown, stop_reason: Message["stop_reason"] = "end_turn") {
+  return { content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value), citations: null }], stop_reason };
+}
+
+test("sequential file phases share the full brief and actual interfaces; help is written against assembled source", async () => {
+  const brief = "FIRST requirement: add/edit/delete. " + "Context. ".repeat(4000) + "LAST requirement: maximum 17.";
+  let calls = 0;
+  const result = await generateInPhases(brief, async (system, messages) => {
+    assert.equal(messages.length, 1);
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) {
+      calls++;
+      assert.ok(prompt.includes(sources[2]));
+      assert.ok(prompt.includes(sources[3]));
+      assert.ok(!prompt.includes("sl:include:"));
+      return response({ guideSteps: plan.guideSteps });
+    }
+    assert.ok(prompt.startsWith(brief), "Every phase receives the full prepared requirements");
+    assert.match(system, /8,192-token/);
+    if (calls++ === 0) return response(plan);
+    assert.match(prompt, /maximum 17 items/);
+    if (calls > 2) assert.ok(prompt.includes(sources[0]), "Clients receive the actual server response contract");
+    const file = plan.files[calls - 2];
+    assert.ok(prompt.includes(`ASSIGNED FILE: ${JSON.stringify(file)}`));
+    return response(sources[calls - 2]);
+  });
+  assert.equal(calls, 6);
+  assert.equal(result.files.length, 4);
+  const index = result.files.find(file => file.name === "Index")!.source;
+  assert.ok(index.includes(sources[2]));
+  assert.ok(index.includes(sources[3]));
+  assert.ok(!index.includes("sl:include:"));
+  assert.deepEqual(result.guideSteps, plan.guideSteps);
+});
+
+test("a truncated file is continued independently before the next file starts", async () => {
+  let calls = 0;
+  const file = sources[0];
+  const cut = 45;
+  await generateInPhases("Build equipment with a 17-item maximum.", async (_system, messages) => {
+    calls++;
+    if (String(messages[0].content).startsWith("FINAL GUIDE")) return response({ guideSteps: plan.guideSteps });
+    if (calls === 1) return response(plan);
+    if (calls === 2) return response(file.slice(0, cut), "max_tokens");
+    if (calls === 3) {
+      assert.equal(messages[1].content, file.slice(0, cut));
+      return response(file.slice(cut));
+    }
+    assert.equal(messages.length, 1);
+    return response(sources[calls - 3]);
+  });
+  assert.equal(calls, 7);
+});
+
+test("phase failure stops the pipeline; oversized files, oversized plans and cancellation cannot return an app", async () => {
+  let calls = 0;
+  await assert.rejects(generateInPhases("Build equipment.", async () => {
+    if (++calls === 1) return response(plan);
+    return response("x".repeat(150001));
+  }), /oversized file/);
+  assert.equal(calls, 2);
+  await assert.rejects(generateInPhases("Build equipment.", async () => response({ ...plan, contracts: "x".repeat(12001) })), /plan exceeded/);
+  const controller = new AbortController();
+  calls = 0;
+  await assert.rejects(generateInPhases("Build equipment.", async () => {
+    calls++;
+    controller.abort();
+    return response(plan);
+  }, controller.signal), { name: "AbortError" });
+  assert.equal(calls, 1);
+});
+
+test("missing, circular or non-HTML includes fail; nested includes resolve without executing source", () => {
+  const index = { name: "Index", type: "HTML" as const, source: "<!-- sl:include:Styles -->" };
+  assert.throws(() => assembleHtmlFiles([index]), /Invalid or circular/);
+  assert.throws(() => assembleHtmlFiles([index, { name: "Styles", type: "HTML", source: "<!-- sl:include:Index -->" }]), /circular/);
+  assert.throws(() => assembleHtmlFiles([index, { name: "Styles", type: "SERVER_JS", source: "throw Error()" }]), /Invalid/);
+  assert.equal(assembleHtmlFiles([index, { name: "Styles", type: "HTML", source: "color $&" }])[0].source, "color $&");
+});

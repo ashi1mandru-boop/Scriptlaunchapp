@@ -14,3 +14,9 @@ Use explicitly named bundle entries when mixing production sources and tests in 
 **Why:** Esbuild derives its output paths from the common input directory. Adding a production source entry can move newly built tests into subdirectories while an old bundle at the previous path still runs and passes.
 
 **How to apply:** Name output entries explicitly or check the actual output paths before running focused checks. Never rely on a pre-existing cached test file.
+
+Run browser-capture boundary tests as plain Node bundles, not through the tsx loader, including when importing an existing JavaScript bundle.
+
+**Why:** tsx name-preservation transforms can insert references to its private `__name` helper inside functions serialized by Playwright. Those functions fail in the browser before the preview's Google bridge is installed, falsely reporting app script errors.
+
+**How to apply:** Use the project's esbuild test runner or plain Node on a fresh bundle. Diagnose `__name is not defined` as a harness problem before changing generated application code.

@@ -1,5 +1,6 @@
 import type { GeneratedApp } from "./generate";
 import { stripSheetLink } from "./sheet-storage";
+import { MOVE_TO_PROJECT_TOOLBAR } from "./project-toolbar";
 
 const MANAGE_START = "<!-- scriptlaunch:manage:start -->";
 const MANAGE_END = "<!-- scriptlaunch:manage:end -->";
@@ -12,7 +13,7 @@ export function attachManageProject(app: GeneratedApp, projectId: string): Gener
   url.searchParams.set("project", projectId);
   url.hash = "";
   const href = url.toString().replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-  const link = `${MANAGE_START}<nav aria-label="Project management" style="padding:10px 16px;text-align:right;font:13px system-ui"><a href="${href}" target="_blank" rel="noopener noreferrer">Manage Project</a></nav>${MANAGE_END}`;
+  const link = `${MANAGE_START}<nav aria-label="Project management" style="position:static!important;flex:0 0 auto;padding:8px;font:13px system-ui"><a href="${href}" target="_blank" rel="noopener noreferrer">Manage Project</a></nav><script>(${MOVE_TO_PROJECT_TOOLBAR})(document.currentScript.previousElementSibling);</script>${MANAGE_END}`;
   return {
     ...app, files: app.files.map((file) => {
       if (file.name !== "Index" || file.type !== "HTML") return file;

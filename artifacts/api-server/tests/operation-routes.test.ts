@@ -36,7 +36,7 @@ test("real route permits repeated failed retries, distinguishes busy requests, a
     for (let attempt = 0; attempt < 8; attempt++) {
       const result = await call("/generate");
       assert.equal(result.status, 502, "Failed generation must not become an hourly-limit error");
-      assert.match((await result.json()).error, /invalid project code/);
+      assert.match((await result.json()).error, /invalid JSON/);
     }
     for (let attempt = 0; attempt < 5; attempt++) assert.equal((await call("/prepare")).status, 200);
     const limited = await call("/prepare");

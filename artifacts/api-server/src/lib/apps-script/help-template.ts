@@ -1,3 +1,5 @@
+import { MOVE_TO_PROJECT_TOOLBAR } from "./project-toolbar";
+
 export interface HelpGuideStep {
   title: string;
   instruction: string;
@@ -28,7 +30,7 @@ function clip(value: unknown, max: number): string {
 }
 
 const CSS = `
-:host{all:initial;position:fixed!important;right:max(12px,env(safe-area-inset-right))!important;top:max(12px,env(safe-area-inset-top))!important;bottom:auto!important;z-index:2147483000!important;display:block!important;width:max-content!important;max-width:calc(100vw - 24px)!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#1f2a37}
+:host{all:initial;position:static!important;inset:auto!important;flex:0 0 auto!important;display:block!important;width:max-content!important;max-width:calc(100vw - 24px)!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#1f2a37}
 *{box-sizing:border-box}
 .bar{display:block}
 .bar button{border-radius:999px;min-height:44px;padding:8px 18px;box-shadow:0 3px 12px #0003}
@@ -146,6 +148,7 @@ var t=e.target;if(t&&t.tagName==="BUTTON"&&e.key!=="ArrowLeft"&&e.key!=="ArrowRi
 if(e.key==="ArrowRight"&&i<D.length-1){i++;render(1)}
 else if(e.key==="ArrowLeft"&&i>0){i--;render(1)}
 });
+(${MOVE_TO_PROJECT_TOOLBAR})(this);
 };
 Guide.prototype.disconnectedCallback=function(){if(this._close)this._close()};
 customElements.define("sl-help-guide",Guide);

@@ -98,3 +98,18 @@ test("oversized output and provider failures cannot become a reviewable draft", 
   await assert.rejects(collectGenerationResponse(initial, async () => response("x".repeat(300001))), /source bundle is too large/);
   await assert.rejects(collectGenerationResponse(initial, async () => { throw new Error("Provider unavailable"); }), /Provider unavailable/);
 });
+
+test("raw-source phases continue only their assigned file, without requiring JSON or restarting source", async () => {
+  const source = '<script>const greeting = "Café";\nfunction start(){return greeting;}</script>';
+  const cut = 30;
+  let calls = 0;
+  const result = await collectGenerationResponse(initial, async messages => {
+    if (++calls === 1) return response(source.slice(0, cut), "max_tokens");
+    assert.equal(messages[1].content, source.slice(0, cut));
+    assert.match(String(messages[2].content), /SAME source file/);
+    assert.match(String(messages[2].content), /Do not repeat/);
+    return response(source.slice(cut));
+  }, "source");
+  assert.equal(result, source);
+  assert.equal(calls, 2);
+});

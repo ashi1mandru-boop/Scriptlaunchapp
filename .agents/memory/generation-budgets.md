@@ -3,11 +3,17 @@ name: Generation budget decisions
 description: Why long app output uses bounded continuation rather than silently reduced scope or incomplete drafts.
 ---
 
-Recover response-budget truncation through bounded continuation using the existing model, rather than silently removing requested features or changing model tiers. Explain that larger generations may take longer and use more AI credits.
+Generate large apps through a shared plan and independent file phases, with bounded continuation inside each file, rather than extending one whole-app JSON response indefinitely. Keep the existing model and requested features; explain that larger generations take longer and use more AI credits.
 
-**Why:** A user reached the AI output limit after successfully authorizing Google. The failure was generation truncation, not Google setup. Maintaining the integration's per-response budget while continuing output preserves the requested functionality without allowing unlimited paid requests.
+**Why:** The user exhausted whole-app output continuation even on a modest description. Short input does not imply short generated code. Per-file output preserves the model's response allowance without unlimited paid requests.
 
 **How to apply:** Keep overall request/output limits and existing safety validation. Never make an unfinished source bundle reviewable or deployable. A successful generation check does not close the separate real-Google deployment verification requirement.
+
+Use raw source for file phases and structured JSON only for planning and help. Pass actual completed server/DOM interfaces to client phases, and write help against the assembled source rather than planned selectors.
+
+**Why:** Live trials sometimes returned fenced HTML instead of a JSON-wrapped file, and independently generated clients misread a real server's array response because the abstract plan described a different envelope. Early help targets also referred to controls hidden in empty/error states.
+
+**How to apply:** Avoid conflicting whole-app and single-file response schemas. Keep actual response envelopes and DOM IDs authoritative; retain final syntax, screenshot, safety and review checks instead of claiming generated apps are guaranteed error-free.
 
 Automatically prepare user descriptions and reference facts into a concise, budgeted brief before coding. Keep reference data separate from user instructions and make the prepared brief inspectable before deployment. Token estimates must be labelled as approximate; enforce a UTF-8 byte limit separately, not an assumed characters-to-tokens conversion.
 

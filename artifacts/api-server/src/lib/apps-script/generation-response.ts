@@ -5,7 +5,7 @@ type GenerationResponse = Pick<Message, "content" | "stop_reason">;
 export const MAX_GENERATION_RESPONSES = 3;
 const MAX_RESPONSE_CHARACTERS = 300000;
 
-const CONTINUATION_PROMPT = `The previous response reached its output limit. Continue the SAME JSON object from exactly the next character after the previous assistant response, even if it ended inside a JSON string or escape sequence. Do not restart the object, repeat previous characters, add markdown fences, or explain the continuation. Finish all source files and close the JSON object. Keep the remaining code concise without omitting requested functionality.`;
+const CONTINUATION_PROMPT = `The previous response reached its output limit. Continue the SAME JSON object from exactly the next character after the previous assistant response, even if it ended inside a JSON string or escape sequence. Do not restart the object, repeat previous characters, add markdown fences, or explain the continuation. Finish only the JSON object requested by the original instructions for this phase, then close it. Keep the remaining code concise without omitting requested functionality.`;
 
 function isCompleteJson(text: string) {
   try {
@@ -21,6 +21,7 @@ function isCompleteJson(text: string) {
 export async function collectGenerationResponse(
   initialMessages: MessageParam[],
   request: (messages: MessageParam[]) => Promise<GenerationResponse>,
+  format: "json" | "source" = "json",
 ): Promise<string> {
   let text = "";
   for (let attempt = 0; attempt < MAX_GENERATION_RESPONSES; attempt++) {
@@ -29,7 +30,10 @@ export async function collectGenerationResponse(
       if (text) messages.push({ role: "assistant", content: text });
       messages.push({
         role: "user",
-        content: text ? CONTINUATION_PROMPT : "No source text was received before the output limit. Return the complete app JSON now, using concise source code and no explanation, without omitting requested functionality.",
+        content: format === "source"
+          ? (text ? "Continue the SAME source file from exactly the next character after the previous response. Do not repeat any characters, restart the file, add fences, JSON, or commentary. Finish the assigned file without omitting functionality."
+            : "Return the complete assigned source file now, without fences, JSON, or commentary. Preserve every assigned requirement.")
+          : (text ? CONTINUATION_PROMPT : "No text was received before the output limit. Return the complete JSON object requested by the original instructions for this phase, using concise code and no explanation, without omitting requested functionality."),
       });
     }
     const response = await request(messages);
@@ -47,7 +51,7 @@ export async function collectGenerationResponse(
     }
     // Sometimes the limit is reached after the complete JSON has been emitted.
     // The app's structural, syntax and safety validation still runs afterwards.
-    if (isCompleteJson(text)) return text;
+    if (format === "json" && isCompleteJson(text)) return text;
   }
   throw new Error("The app is still too large after continuing generation. Split it into smaller apps or use a smaller reference sample. Nothing was deployed.");
 }
