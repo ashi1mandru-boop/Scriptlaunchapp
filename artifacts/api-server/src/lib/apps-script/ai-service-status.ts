@@ -2,7 +2,7 @@ const BACKOFF_MS = 60_000;
 let authorizationBlockedUntil = 0;
 
 export const AI_AUTHORIZATION_MESSAGE =
-  "The AI service rejected this app's authorization. Your description and files are unchanged; nothing was generated or deployed. The project owner must restore Replit AI Integrations access. Reconnecting Google or shortening the description will not fix this.";
+  "Gemini rejected this app's authorization. Your description and files are unchanged; nothing was generated or deployed. The project owner must check the Gemini API key, API restrictions, and project access. Reconnecting Google or shortening the description will not fix this.";
 
 export function aiAuthorizationBackoff(now = Date.now()) {
   return Math.max(0, Math.ceil((authorizationBlockedUntil - now) / 1000));

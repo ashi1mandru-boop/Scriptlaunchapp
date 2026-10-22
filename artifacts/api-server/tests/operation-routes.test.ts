@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../src/lib/apps-script/ai-client";
 import { google } from "googleapis";
 import express from "express";
 import appsScriptRouter from "../src/routes/apps-script";
@@ -11,9 +11,8 @@ import { aiAuthorizationBackoff, recordAiAuthorizationFailure } from "../src/lib
 // Google writes are contacted, and no runtime auth bypass is introduced.
 delete process.env.MONGODB_URI;
 process.env.GOOGLE_OAUTH_CLIENT_ID = "operation-test-client";
-process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY = "unit-test-placeholder";
-process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL = "https://unit-test.invalid";
-const messages = Object.getPrototypeOf(new Anthropic({ apiKey: "unit-test-placeholder" }).messages);
+process.env.GEMINI_API_KEY = "unit-test-placeholder";
+const messages = Object.getPrototypeOf(createAiClient().messages);
 const originalCreate = messages.create;
 const originalToken = google.auth.OAuth2.prototype.getTokenInfo;
 const invalidResult = { content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn" };
@@ -82,7 +81,7 @@ test("AI authorization failure is a safe 503, not a Google-login 401 or generic 
     assert.equal(first.status, 503);
     const error = await first.json();
     assert.equal(error.code, "ai_authorization_unavailable");
-    assert.match(error.error, /AI service.*authorization.*description and files are unchanged/);
+    assert.match(error.error, /Gemini.*authorization.*description and files are unchanged/);
     assert.ok(!JSON.stringify(error).includes("internal-provider-response"));
     assert.equal(first.headers.get("Retry-After"), "60");
     const second = await call();

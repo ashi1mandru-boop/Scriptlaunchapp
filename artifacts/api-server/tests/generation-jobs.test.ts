@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../src/lib/apps-script/ai-client";
 import { google } from "googleapis";
 import express from "express";
 import router from "../src/routes/apps-script";
@@ -10,9 +10,8 @@ import { beginGenerationSave, failGenerationJob, latestGenerationJob, startGener
 
 delete process.env.MONGODB_URI;
 process.env.GOOGLE_OAUTH_CLIENT_ID = "job-test-client";
-process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY = "unit-test-placeholder";
-process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL = "https://unit-test.invalid";
-const messages = Object.getPrototypeOf(new Anthropic({ apiKey: "unit-test-placeholder" }).messages);
+process.env.GEMINI_API_KEY = "unit-test-placeholder";
+const messages = Object.getPrototypeOf(createAiClient().messages);
 const originalCreate = messages.create;
 const originalToken = google.auth.OAuth2.prototype.getTokenInfo;
 google.auth.OAuth2.prototype.getTokenInfo = (async (token: string) => ({ aud: "job-test-client", sub: token, scopes: OAUTH_SCOPES })) as typeof originalToken;

@@ -12,7 +12,7 @@ ScriptLaunch generates and deploys private Google Apps Script web apps from a pr
 - Required generator configuration: `GOOGLE_OAUTH_CLIENT_ID` — a Google OAuth web-application client ID (public configuration, not a client secret).
 - Saved projects require the server-side `MONGODB_URI` secret for the user's Atlas cluster; project/version collections live in the `scriptlaunch` database. TLS verification stays enabled. Do not log connection strings or replace Atlas with the scaffold PostgreSQL database.
 - `SCRIPTLAUNCH_PUBLIC_URL` is the public HTTPS launcher URL used by generated “Manage Project” links. Obtain it from deployment information rather than inferring it from development domains.
-- Claude uses Replit AI Integrations; its managed environment variables are provisioned automatically.
+- Project generation uses the direct Gemini API with the server-only `GEMINI_API_KEY` secret, not Replit AI Integrations.
 
 ## Google setup
 
@@ -22,7 +22,7 @@ ScriptLaunch generates and deploys private Google Apps Script web apps from a pr
 4. Set `GOOGLE_OAUTH_CLIENT_ID` to that client ID, then restart the API server.
 5. Each user must enable Google Apps Script API access at https://script.google.com/home/usersettings and authorize the requested project, deployment, and Drive scopes in the app.
 
-Generated apps default to owner-only access and execute as the accessing user. Review generated source and adjust sharing deliberately in the Apps Script editor. Uploaded files are parsed in memory and are not retained; their extracted contents are sent to Claude.
+Generated apps default to owner-only access and execute as the accessing user. Review generated source and adjust sharing deliberately in the Apps Script editor. Uploaded files are parsed in memory and are not retained; their extracted contents are sent to Gemini.
 
 ## Stack
 
@@ -45,7 +45,7 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 The split-screen workspace accepts PDF, Excel, CSV, TXT, and DOCX references on the left, with project selection, immutable version history and read-only database-fetched source. The right shows a sandboxed HTML preview of the current saved version or generated draft. It does not execute Apps Script server code, make Google calls or fabricate successful server responses.
 
-Generation returns complete Claude-generated sources, the owner-only manifest, and a heuristic service-capability summary without writing to Google. With Atlas configured, it saves the exact bundle, including the screenshot guide, before returning a signed review. Updates use a selected previous version as context, preserve earlier versions and reject conflicting project-head changes. An embedded “Manage Project” link returns to the correct launcher project. Previously generated apps are not automatically imported from Google.
+Generation returns complete Gemini-generated sources, the owner-only manifest, and a heuristic service-capability summary without writing to Google. With Atlas configured, it saves the exact bundle, including the screenshot guide, before returning a signed review. Updates use a selected previous version as context, preserve earlier versions and reject conflicting project-head changes. An embedded “Manage Project” link returns to the correct launcher project. Previously generated apps are not automatically imported from Google.
 
 Inspecting source is optional, but explicit approval is required before Google receives the exact reviewed files. Signed reviews expire after 30 minutes and become invalid on server restart; saved sources persist in Atlas, while Google OAuth tokens and review approvals remain memory-only. After a reload, reconnect and open a fresh review of a saved version without generating it again. Changing authorization clears cached source and consent.
 

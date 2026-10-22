@@ -3,7 +3,7 @@ name: Generation budget decisions
 description: Why long app output uses bounded continuation rather than silently reduced scope or incomplete drafts.
 ---
 
-Generate large apps through a shared plan and independent file phases, with bounded continuation inside each file, rather than extending one whole-app JSON response indefinitely. Keep the existing model and requested features; explain that larger generations take longer and use more AI credits.
+Generate large apps through a shared plan and independent file phases, with bounded continuation inside each file, rather than extending one whole-app JSON response indefinitely. Preserve requested features and the user's chosen provider; explain that larger generations take longer and use more AI credits. The user's request to use their Gemini key supersedes the earlier instruction to preserve Claude.
 
 **Why:** The user exhausted whole-app output continuation even on a modest description. Short input does not imply short generated code. Per-file output preserves the model's response allowance without unlimited paid requests.
 
@@ -15,11 +15,11 @@ Use raw source for file phases and structured JSON only for planning and help. P
 
 **How to apply:** Avoid conflicting whole-app and single-file response schemas. Keep actual response envelopes and DOM IDs authoritative; retain final syntax, screenshot, safety and review checks instead of claiming generated apps are guaranteed error-free.
 
-Verify managed AI authorization in the published runtime separately from successful development generation. Secret existence alone does not establish approval.
+Verify AI authorization in the published runtime separately from successful development generation. Secret existence alone does not establish approval.
 
 **Why:** A live development generation passed, but the published app subsequently received provider 401 `ApiKey not approved` despite both managed AI settings being present. The application's generic 502 wrapper obscured that distinct authentication failure.
 
-**How to apply:** Inspect production provider status before changing token budgets or Google authorization. Do not claim that a development smoke test proves published AI access, and do not rotate or expose managed credentials to diagnose approval.
+**How to apply:** Inspect production provider status before changing token budgets or Google authorization. Do not claim that a development smoke test proves published AI access, and do not rotate or expose credentials to diagnose approval. The managed Anthropic incident is historical; it is not a reason to require Anthropic configuration after switching to Gemini.
 
 Automatically prepare user descriptions and reference facts into a concise, budgeted brief before coding. Keep reference data separate from user instructions and make the prepared brief inspectable before deployment. Token estimates must be labelled as approximate; enforce a UTF-8 byte limit separately, not an assumed characters-to-tokens conversion.
 

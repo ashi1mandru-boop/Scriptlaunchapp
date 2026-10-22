@@ -27,7 +27,8 @@ router.get("/apps-script/config", (_req, res) => {
   res.json(GetAppsScriptConfigResponse.parse({
     googleClientId: process.env.GOOGLE_OAUTH_CLIENT_ID ?? null,
     databaseConfigured: Boolean(process.env.MONGODB_URI),
-    claudeReady: Boolean(process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY && process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL) && aiAuthorizationBackoff() === 0,
+    // Legacy wire field retained for existing clients; readiness now means Gemini.
+    claudeReady: Boolean(process.env.GEMINI_API_KEY) && aiAuthorizationBackoff() === 0,
     maxFileCount: MAX_FILE_COUNT, maxFileSizeBytes: MAX_FILE_SIZE,
     allowedExtensions: ALLOWED_EXTENSIONS, oauthScopes: OAUTH_SCOPES,
     maxDescriptionCharacters: MAX_DESCRIPTION_CHARACTERS, inputTokenBudget: GENERATION_INPUT_BUDGET,
@@ -81,8 +82,8 @@ router.post(["/apps-script/generate", "/apps-script/prepare", "/apps-script/jobs
   }
   const accessToken = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
   if (!accessToken) { res.status(401).json({ error: "Connect your Google account before generating." }); return; }
-  if (!process.env.GOOGLE_OAUTH_CLIENT_ID || !process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY || !process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL) {
-    res.status(502).json({ error: "Google OAuth or Claude is not configured yet." }); return;
+   if (!process.env.GOOGLE_OAUTH_CLIENT_ID || !process.env.GEMINI_API_KEY) {
+     res.status(502).json({ error: "Google OAuth or Gemini is not configured yet." }); return;
   }
   let auth;
   try { auth = await validateGoogleAccess(accessToken); }

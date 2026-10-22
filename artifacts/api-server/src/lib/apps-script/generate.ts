@@ -74,10 +74,10 @@ export async function generateApp(description: string, references: string, proje
       return message;
     }, signal, progress);
   await progress?.("validating", "Checking the generated source and Google Apps Script entry points.");
-  if (!data || typeof data !== "object") throw new Error("Claude returned an invalid app.");
+  if (!data || typeof data !== "object") throw new Error("Gemini returned an invalid app.");
   const candidate = data;
   if (typeof candidate.title !== "string" || !Array.isArray(candidate.files) || candidate.files.length < 2 || candidate.files.length > 8) {
-    throw new Error("Claude returned an incomplete app.");
+    throw new Error("Gemini returned an incomplete app.");
   }
   const names = new Set<string>();
   const useSheets = !base || isPublicApp(base) || base.files.some(file => file.name === "ScriptLaunchData");
