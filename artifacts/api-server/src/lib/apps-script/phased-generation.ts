@@ -1,9 +1,11 @@
 import type { Message, MessageParam } from "@anthropic-ai/sdk/resources/messages";
+import type { AppsScriptGenerationPreview } from "@workspace/api-zod";
 import { collectGenerationResponse } from "./generation-response";
 import { GENERATION_CODE_RULES, GENERATION_GUIDE_RULES } from "./generation-prompt";
 
 type Request = (system: string, messages: MessageParam[]) => Promise<Pick<Message, "content" | "stop_reason">>;
 type AppFile = { name: string; type: "SERVER_JS" | "HTML"; source: string };
+export type GenerationProgress = (stage: string, message: string, preview?: AppsScriptGenerationPreview) => Promise<void>;
 interface Plan {
   title: string;
   contracts: string;
@@ -20,11 +22,12 @@ function parse(text: string): unknown {
 
 // Resolve only our declarative HTML includes, never execute model-generated
 // templates on the server. The same assembled Index is reviewed and captured.
-export function assembleHtmlFiles(files: AppFile[]): AppFile[] {
+export function assembleHtmlFiles(files: AppFile[], partial = false): AppFile[] {
   const byName = new Map(files.map(file => [file.name, file]));
   function expand(file: AppFile, path: string[]): string {
     return file.source.replace(/<!--\s*sl:include:([A-Za-z][A-Za-z0-9_-]*)\s*-->/g, (_match, name: string) => {
       const child = byName.get(name);
+      if (partial && !child) return "";
       if (!child || child.type !== "HTML" || path.includes(name)) throw new Error(`Invalid or circular HTML include: ${name}. Nothing was deployed.`);
       return expand(child, [...path, name]);
     });
@@ -33,7 +36,14 @@ export function assembleHtmlFiles(files: AppFile[]): AppFile[] {
     ? { ...file, source: expand(file, ["Index"]) } : file);
 }
 
-export async function generateInPhases(brief: string, request: Request, signal?: AbortSignal, progress?: (stage: string, message: string) => Promise<void>) {
+export async function generateInPhases(brief: string, request: Request, signal?: AbortSignal, progress?: GenerationProgress) {
+  // Parallel fragments publish immutable snapshots in order, so slow storage
+  // acknowledgements cannot replace a newer preview with an older one.
+  let progressTail = Promise.resolve();
+  function report(stage: string, message: string, preview?: AppsScriptGenerationPreview) {
+    progressTail = progressTail.then(async () => { await progress?.(stage, message, preview); });
+    return progressTail;
+  }
   async function phase(system: string, prompt: string, format: "json" | "source" = "json") {
     signal?.throwIfAborted();
     return collectGenerationResponse([{ role: "user", content: prompt }], async messages => {
@@ -55,7 +65,7 @@ CURRENT PHASE: Analyze the entire supplied brief before writing source. Return O
 {"title":"...","contracts":"shared interfaces and initialization order","files":[{"name":"Code","type":"SERVER_JS","responsibilities":"requirements implemented here"}]}.
 ${layoutRules}
 Keep the plan under ${MAX_PLAN_BYTES} UTF-8 bytes. Help instructions are generated in a final phase against the actual assembled interface, not guessed now. Plan stable visible section IDs for help.`;
-  await progress?.("planning", "Planning the app's files, features, and shared interfaces.");
+  await report("planning", "Planning the app's files, features, and shared interfaces.");
   const raw = parse(await phase(planSystem, brief));
   if (!raw || typeof raw !== "object" || Buffer.byteLength(JSON.stringify(raw), "utf8") > MAX_PLAN_BYTES) throw new Error("The generation plan exceeded its budget or was invalid. Nothing was deployed.");
   const plan = raw as Plan;
@@ -78,8 +88,14 @@ Keep the plan under ${MAX_PLAN_BYTES} UTF-8 bytes. Help instructions are generat
     const rank = (file: Plan["files"][number]) => file.type === "SERVER_JS" ? 0 : file.name === "Index" ? 1 : 2;
     return rank(a) - rank(b);
   });
-  for (const file of orderedFiles) {
-    await progress?.("generating", `Writing file ${files.length + 1} of ${orderedFiles.length}: ${file.name}.`);
+  const snapshot = (): AppsScriptGenerationPreview => ({
+    title: plan.title, files: assembleHtmlFiles(files, true),
+    completedFiles: files.length, totalFiles: orderedFiles.length,
+  });
+  await report("generating", `Plan ready. Building ${orderedFiles.length} files.`, snapshot());
+  async function generateFile(file: Plan["files"][number]) {
+    signal?.throwIfAborted();
+    await report("generating", `Writing ${file.name}. ${files.length} of ${orderedFiles.length} files complete.`);
     const interfaces = files.filter(done => done.type === "SERVER_JS" || done.name === "Index")
       .map(done => `FILE ${done.name} (${done.type}):\n${done.source}`).join("\n\n");
     const text = await phase(`You implement one file of a Google Apps Script web app.
@@ -103,12 +119,34 @@ Completed phases: ${files.map(done => done.name).join(", ") || "none"}. Return o
     if (!source.trim() || source.length > 150000) throw new Error(`The ${file.name} phase returned an incomplete or oversized file.`);
     size += source.length;
     if (size > MAX_BUNDLE_CHARACTERS) throw new Error("The assembled app exceeded its safe source budget. Nothing was deployed.");
+    signal?.throwIfAborted();
     files.push({ name: file.name, type: file.type, source });
+    // Keep planned include/initialization order even when independent fragments
+    // complete out of order. These snapshots are never signed or saved versions.
+    files.sort((a, b) => orderedFiles.findIndex(file => file.name === a.name) - orderedFiles.findIndex(file => file.name === b.name));
+    await report("generating", `Built ${files.length} of ${orderedFiles.length} files: ${file.name}.`, snapshot());
   }
+  // Server contracts and DOM IDs must be authoritative before client generation.
+  // Fragment prompts already share only these interfaces, not other fragments,
+  // so at most two independent HTML fragments can be written concurrently.
+  const core = orderedFiles.filter(file => file.type === "SERVER_JS" || file.name === "Index");
+  for (const file of core) await generateFile(file);
+  const fragments = orderedFiles.filter(file => file.type === "HTML" && file.name !== "Index");
+  let cursor = 0, failed = false;
+  async function worker() {
+    while (!failed && cursor < fragments.length) {
+      const file = fragments[cursor++];
+      try { await generateFile(file); }
+      catch (error) { failed = true; throw error; }
+    }
+  }
+  const outcomes = await Promise.allSettled(Array.from({ length: Math.min(2, fragments.length) }, worker));
+  const failure = outcomes.find(outcome => outcome.status === "rejected");
+  if (failure?.status === "rejected") throw failure.reason;
   signal?.throwIfAborted();
   const assembled = assembleHtmlFiles(files);
   if (assembled.reduce((sum, file) => sum + file.source.length, 0) > MAX_BUNDLE_CHARACTERS) throw new Error("The assembled app exceeded its safe source budget. Nothing was deployed.");
-  await progress?.("help", "Writing help against the completed app interface.");
+  await report("help", "Writing help against the completed app interface.");
   const guide = parse(await phase(`You write screenshot help for an already completed Google Apps Script app.
 ${GENERATION_GUIDE_RULES}
 CURRENT PHASE: Return ONLY JSON {"guideSteps":[{"title":"Feature","instruction":"App-specific instructions","targetSelector":"#persistent-section","revealSelector":null,"previewActions":[]}]} with 2 to 5 steps.

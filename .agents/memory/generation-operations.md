@@ -17,3 +17,9 @@ Generation must remain visibly tracked until a confirmed terminal outcome. A dro
 **Why:** The user could not tell whether a long-brief project had completed, then received a misleading failure message when another submission collided with the still-running work. They explicitly requested progress and completion notifications.
 
 **How to apply:** Recover status and the reviewable result after reconnecting; distinguish connection loss from a real failure. Keep source approval and Google deployment separate from generation completion. Offer internal project refresh that preserves the brief and current Google connection. This request does not call for persisting Google access tokens in browser storage.
+
+The preview area must show the ongoing build, not stay at “Your app appears here” until the entire generation finishes. Show actual available interface source progressively; never present an incomplete snapshot as a completed or deployable project.
+
+**Why:** The user explicitly requested an interactive live generation view in that section, alongside fixing provider errors and reducing generation time.
+
+**How to apply:** Keep work-in-progress previews honest about missing files, sandbox-only interactions, resets as files arrive, and unavailable Google-backed actions. Final validation and explicit source approval remain separate requirements.

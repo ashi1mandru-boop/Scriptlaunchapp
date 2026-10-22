@@ -437,6 +437,14 @@ export const getAppsScriptJobResponseJobOnePreparedInputProcessingPreparedDescri
 
 export const getAppsScriptJobResponseJobOnePreparedFixedTokenUpperBoundMin = 0;
 
+export const getAppsScriptJobResponseJobOnePreviewFilesItemNameMax = 61;
+
+export const getAppsScriptJobResponseJobOnePreviewFilesItemSourceMax = 1000000;
+
+export const getAppsScriptJobResponseJobOnePreviewCompletedFilesMin = 0;
+
+export const getAppsScriptJobResponseJobOnePreviewTotalFilesMin = 2;
+
 
 
 export const GetAppsScriptJobResponse = zod.object({
@@ -510,7 +518,17 @@ export const GetAppsScriptJobResponse = zod.object({
   "preparedDescription": zod.string().max(getAppsScriptJobResponseJobOnePreparedInputProcessingPreparedDescriptionMax)
 }),
   "fixedTokenUpperBound": zod.number().int().min(getAppsScriptJobResponseJobOnePreparedFixedTokenUpperBoundMin)
-}).optional()
+}).optional(),
+  "preview": zod.object({
+  "title": zod.string(),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(getAppsScriptJobResponseJobOnePreviewFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(getAppsScriptJobResponseJobOnePreviewFilesItemSourceMax)
+})),
+  "completedFiles": zod.number().int().min(getAppsScriptJobResponseJobOnePreviewCompletedFilesMin),
+  "totalFiles": zod.number().int().min(getAppsScriptJobResponseJobOnePreviewTotalFilesMin)
+}).optional().describe('Unvalidated work-in-progress source for sandbox preview only. Never a deployable or approved draft.')
 }),zod.null()])
 })
 
@@ -596,6 +614,14 @@ export const startAppsScriptGenerationResponsePreparedInputProcessingPreparedDes
 
 export const startAppsScriptGenerationResponsePreparedFixedTokenUpperBoundMin = 0;
 
+export const startAppsScriptGenerationResponsePreviewFilesItemNameMax = 61;
+
+export const startAppsScriptGenerationResponsePreviewFilesItemSourceMax = 1000000;
+
+export const startAppsScriptGenerationResponsePreviewCompletedFilesMin = 0;
+
+export const startAppsScriptGenerationResponsePreviewTotalFilesMin = 2;
+
 
 
 export const StartAppsScriptGenerationResponse = zod.object({
@@ -668,7 +694,17 @@ export const StartAppsScriptGenerationResponse = zod.object({
   "preparedDescription": zod.string().max(startAppsScriptGenerationResponsePreparedInputProcessingPreparedDescriptionMax)
 }),
   "fixedTokenUpperBound": zod.number().int().min(startAppsScriptGenerationResponsePreparedFixedTokenUpperBoundMin)
-}).optional()
+}).optional(),
+  "preview": zod.object({
+  "title": zod.string(),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(startAppsScriptGenerationResponsePreviewFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(startAppsScriptGenerationResponsePreviewFilesItemSourceMax)
+})),
+  "completedFiles": zod.number().int().min(startAppsScriptGenerationResponsePreviewCompletedFilesMin),
+  "totalFiles": zod.number().int().min(startAppsScriptGenerationResponsePreviewTotalFilesMin)
+}).optional().describe('Unvalidated work-in-progress source for sandbox preview only. Never a deployable or approved draft.')
 })
 
 
@@ -747,6 +783,14 @@ export const startAppsScriptPreparationResponsePreparedInputProcessingPreparedDe
 
 export const startAppsScriptPreparationResponsePreparedFixedTokenUpperBoundMin = 0;
 
+export const startAppsScriptPreparationResponsePreviewFilesItemNameMax = 61;
+
+export const startAppsScriptPreparationResponsePreviewFilesItemSourceMax = 1000000;
+
+export const startAppsScriptPreparationResponsePreviewCompletedFilesMin = 0;
+
+export const startAppsScriptPreparationResponsePreviewTotalFilesMin = 2;
+
 
 
 export const StartAppsScriptPreparationResponse = zod.object({
@@ -819,7 +863,17 @@ export const StartAppsScriptPreparationResponse = zod.object({
   "preparedDescription": zod.string().max(startAppsScriptPreparationResponsePreparedInputProcessingPreparedDescriptionMax)
 }),
   "fixedTokenUpperBound": zod.number().int().min(startAppsScriptPreparationResponsePreparedFixedTokenUpperBoundMin)
-}).optional()
+}).optional(),
+  "preview": zod.object({
+  "title": zod.string(),
+  "files": zod.array(zod.object({
+  "name": zod.string().min(1).max(startAppsScriptPreparationResponsePreviewFilesItemNameMax),
+  "type": zod.enum(['SERVER_JS', 'HTML', 'JSON']),
+  "source": zod.string().min(1).max(startAppsScriptPreparationResponsePreviewFilesItemSourceMax)
+})),
+  "completedFiles": zod.number().int().min(startAppsScriptPreparationResponsePreviewCompletedFilesMin),
+  "totalFiles": zod.number().int().min(startAppsScriptPreparationResponsePreviewTotalFilesMin)
+}).optional().describe('Unvalidated work-in-progress source for sandbox preview only. Never a deployable or approved draft.')
 })
 
 

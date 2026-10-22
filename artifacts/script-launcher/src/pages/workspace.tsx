@@ -11,6 +11,7 @@ import { ArrowRight, ChevronDown, CircleAlert, Database, Globe2, LoaderCircle, L
 import { SourceReview } from '@/components/source-review';
 import { RequirementsReview } from '@/components/requirements-review';
 import { AppPreview } from '@/components/app-preview';
+import type { LiveBuild } from '@/components/app-preview';
 import { CodeViewer } from '@/components/code-viewer';
 import { ProjectPanel } from '@/components/project-panel';
 import { ProjectAnalyticsPanel } from '@/components/project-analytics';
@@ -348,6 +349,13 @@ export default function Workspace() {
     ? `${draft.title} · ${draft.version ? `review of v${draft.version}` : 'unsaved draft'}`
     : savedVersion ? `${savedVersion.title} · saved v${savedVersion.version}` : 'No app loaded';
   const deployedUrl = draft ? undefined : savedVersion?.deployment?.webAppUrl ?? deployment?.webAppUrl;
+  const tj = tracker.job;
+  const snapshot = tj?.preview ?? null;
+  const live: LiveBuild | null = draft ? null
+    : tj && tj.kind === 'generation' && tj.state === 'running' ? { phase: 'running', stage: tj.stage, message: tj.message, startedAt: tj.startedAt, preview: snapshot }
+    : tj && tj.kind === 'generation' && tj.state === 'failed' ? { phase: 'failed', stage: tj.stage, message: tj.message, startedAt: tj.startedAt, preview: snapshot }
+    : !tj && tracker.busy ? { phase: 'connecting', message: 'Confirming the build has started. Your brief is unchanged.' }
+    : null;
   const actionError = generate.error || prepare.error || deploy.error || review.error;
   const aiUnavailable = Boolean(actionError && typeof actionError === 'object' && 'data' in actionError &&
     (actionError.data as { code?: string } | null)?.code === 'ai_authorization_unavailable');
@@ -553,7 +561,7 @@ export default function Workspace() {
 
           {/* RIGHT */}
           <div className="min-w-0 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)]">
-            <AppPreview files={previewFiles} label={previewLabel} loading={!draft && !!selectedId && versionQuery.isLoading} deployedUrl={deployedUrl} />
+            <AppPreview files={previewFiles} label={previewLabel} loading={!draft && !!selectedId && versionQuery.isLoading} deployedUrl={deployedUrl} live={live} />
           </div>
         </div>
       </div>

@@ -12,4 +12,13 @@ await build({
   external: ["googleapis", "@anthropic-ai/sdk", "playwright-core", "mongodb", "pino", "pino-http", "express", "cors", "multer", "pdf-parse", "xlsx", "mammoth"],
   format: "esm",
 });
+await build({
+  entryPoints: ["tests/gemini-client.test.ts"],
+  outdir: ".cache",
+  outExtension: { ".js": ".mjs" },
+  platform: "node",
+  bundle: true,
+  format: "esm",
+});
+execFileSync(process.execPath, ["--test", ".cache/gemini-client.test.mjs"], { stdio: "inherit" });
 execFileSync(process.execPath, ["--test", ".cache/generation-jobs.test.mjs", ".cache/source-review.test.mjs", ".cache/generation-pipeline.test.mjs", ".cache/complex-help.test.mjs", ".cache/prepare-input.test.mjs", ".cache/generation-response.test.mjs", ".cache/phased-generation.test.mjs", ".cache/guide-recovery.test.mjs", ".cache/projects.test.mjs", ".cache/prepared-requirements.test.mjs", ".cache/operation-guard.test.mjs", ".cache/operation-routes.test.mjs", ".cache/sheet-storage.test.mjs"], { stdio: "inherit" });

@@ -189,6 +189,18 @@ export interface AppsScriptPreparedRequirements {
   fixedTokenUpperBound: number;
 }
 
+/**
+ * Unvalidated work-in-progress source for sandbox preview only. Never a deployable or approved draft.
+ */
+export interface AppsScriptGenerationPreview {
+  title: string;
+  files: AppsScriptSource[];
+  /** @minimum 0 */
+  completedFiles: number;
+  /** @minimum 2 */
+  totalFiles: number;
+}
+
 export interface AppsScriptJob {
   id: string;
   kind: AppsScriptJobKind;
@@ -204,6 +216,7 @@ export interface AppsScriptJob {
   errorCode?: string;
   draft?: AppsScriptDraft;
   prepared?: AppsScriptPreparedRequirements;
+  preview?: AppsScriptGenerationPreview;
 }
 
 export interface AppsScriptJobStatus {

@@ -431,6 +431,25 @@ components:
           $ref: "#/components/schemas/AppsScriptDraft"
         prepared:
           $ref: "#/components/schemas/AppsScriptPreparedRequirements"
+        preview:
+          $ref: "#/components/schemas/AppsScriptGenerationPreview"
+    AppsScriptGenerationPreview:
+      type: object
+      description: Unvalidated work-in-progress source for sandbox preview only. Never a deployable or approved draft.
+      required: [title, files, completedFiles, totalFiles]
+      properties:
+        title:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppsScriptSource"
+        completedFiles:
+          type: integer
+          minimum: 0
+        totalFiles:
+          type: integer
+          minimum: 2
     AppsScriptGenerationInput:
       type: object
       properties:

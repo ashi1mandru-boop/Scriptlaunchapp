@@ -1,9 +1,12 @@
 import type { Message, MessageParam } from "@anthropic-ai/sdk/resources/messages";
 import pLimit from "p-limit";
-import pRetry, { AbortError } from "p-retry";
+import { setTimeout as delay } from "node:timers/promises";
 
-export const GENERATION_MODEL = "gemini-3.8-flash";
+export const GENERATION_MODEL = "gemini-3-flash-preview";
+export const FALLBACK_GENERATION_MODEL = "gemini-3.5-flash";
 const aiLimit = pLimit(2);
+const MAX_ATTEMPTS = 3;
+type RetryNotice = (message: string) => Promise<void>;
 
 interface GenerationRequest {
   model: string;
@@ -19,24 +22,66 @@ interface GeminiResponse {
 }
 
 export class GeminiError extends Error {
-  constructor(public readonly status: number) {
+  constructor(public readonly status: number, public readonly retryAfterMs = 1000) {
     super(status === 429
       ? "Gemini's request quota or rate limit was reached. Check your Gemini API billing and quota, then try again."
       : status === 400 || status === 401 || status === 403
         ? "Gemini rejected the API request. Check the Gemini API key, API restrictions, and project access."
-        : `Gemini is temporarily unavailable (HTTP ${status}). Please try again.`);
+        : status === 404
+          ? "This Gemini model is unavailable. Please try again shortly."
+          : "Gemini is temporarily busy. Your brief is unchanged. Please try again shortly.");
     this.name = "GeminiError";
   }
 }
 
 // Keep the existing generation response boundary so phased output recovery,
 // validation, and source approval are independent of the AI provider.
-export function createAiClient() {
-  return { messages: new GeminiMessages() };
+export function createAiClient(onRetry?: RetryNotice) {
+  return { messages: new GeminiMessages(onRetry) };
 }
 
 class GeminiMessages {
+  constructor(private readonly onRetry?: RetryNotice) {}
+  private modelOverride?: string;
+
   async create(
+    request: GenerationRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<Pick<Message, "content" | "stop_reason">> {
+    let model = request.model === GENERATION_MODEL ? this.modelOverride ?? request.model : request.model;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      options?.signal?.throwIfAborted();
+      try {
+        const result = await this.attempt({ ...request, model }, options);
+        if (request.model === GENERATION_MODEL && model !== request.model) this.modelOverride = model;
+        return result;
+      }
+      catch (error) {
+        options?.signal?.throwIfAborted();
+        const retryable = error instanceof GeminiError
+          ? [404, 408, 429, 500, 502, 503, 504].includes(error.status)
+          : error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError");
+        if (!retryable || attempt === MAX_ATTEMPTS - 1) throw error;
+        // Per-model quotas can be exhausted while another Gemini model remains
+        // available on the same key. Never fail over on credential errors.
+        const previousModel = model;
+        if (model === GENERATION_MODEL && error instanceof GeminiError &&
+            ([404, 429].includes(error.status) || attempt > 0 && error.status >= 500)) {
+          model = FALLBACK_GENERATION_MODEL;
+        }
+        await this.onRetry?.(model !== previousModel
+          ? "The first Gemini model is busy or rate-limited. Continuing this step with another Gemini model; your requirements are unchanged."
+          : `Gemini is temporarily busy. Retrying this step (${attempt + 2} of ${MAX_ATTEMPTS}); your generation is still running.`);
+        const waitMs = error instanceof GeminiError && error.status === 429 && model === previousModel
+          ? Math.min(30000, Math.max(error.retryAfterMs, 1000 * (attempt + 1)))
+          : 1000 * (attempt + 1);
+        await delay(waitMs, undefined, { signal: options?.signal });
+      }
+    }
+    throw new Error("Gemini retries exhausted.");
+  }
+
+  private async attempt(
     request: GenerationRequest,
     options?: { signal?: AbortSignal },
   ): Promise<Pick<Message, "content" | "stop_reason">> {
@@ -60,15 +105,21 @@ class GeminiMessages {
             }),
         })),
         generationConfig: {
-          maxOutputTokens: request.max_tokens + 2048,
-          thinkingConfig: { thinkingBudget: 2048 },
+          maxOutputTokens: request.max_tokens + 512,
+          thinkingConfig: { thinkingBudget: 512 },
         },
       }),
     });
     // Never expose provider response bodies or request headers in errors.
     if (!response.ok) {
-      await response.body?.cancel();
-      throw new GeminiError(response.status);
+      let retryAfterMs = Number(response.headers.get("Retry-After")) * 1000 || 1000;
+      if (response.status === 429) {
+        // Read only timing metadata; discard provider identifiers and messages.
+        const payload = await response.json().catch(() => null) as { error?: { details?: { retryDelay?: string }[] } } | null;
+        const retryDelay = payload?.error?.details?.find(detail => typeof detail.retryDelay === "string")?.retryDelay;
+        if (retryDelay && /^\d+(?:\.\d+)?s$/.test(retryDelay)) retryAfterMs = Number.parseFloat(retryDelay) * 1000;
+      } else await response.body?.cancel();
+      throw new GeminiError(response.status, retryAfterMs);
     }
     const result = await response.json() as GeminiResponse;
     const candidate = result.candidates?.[0];
@@ -83,17 +134,8 @@ class GeminiMessages {
   }
 }
 
-// Adapted from the integration's batchProcess utility: bounded concurrency and
-// exponential backoff for rate limits, with permanent errors aborted promptly.
+// One retry policy in the client covers every path, including brief preparation.
+// Do not nest retries here: multiplying them delays failures and wastes credits.
 export async function batchProcess<T, R>(items: T[], processor: (item: T, index: number) => Promise<R>) {
-  return Promise.all(items.map((item, index) => aiLimit(() => pRetry(
-    async () => {
-      try { return await processor(item, index); }
-      catch (error) {
-        if (error instanceof GeminiError && (error.status === 429 || error.status >= 500)) throw error;
-        throw new AbortError(error instanceof Error ? error : new Error(String(error)));
-      }
-    },
-    { retries: 3, minTimeout: 1000, maxTimeout: 8000, factor: 2 },
-  ))));
+  return Promise.all(items.map((item, index) => aiLimit(() => processor(item, index))));
 }

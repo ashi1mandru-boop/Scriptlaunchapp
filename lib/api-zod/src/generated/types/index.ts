@@ -13,6 +13,7 @@ export * from './appsScriptConfig';
 export * from './appsScriptDeployment';
 export * from './appsScriptDraft';
 export * from './appsScriptGenerationInput';
+export * from './appsScriptGenerationPreview';
 export * from './appsScriptHelpGuide';
 export * from './appsScriptInputProcessing';
 export * from './appsScriptInputProcessingCountMethod';

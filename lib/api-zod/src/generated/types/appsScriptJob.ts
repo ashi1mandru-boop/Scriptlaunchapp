@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AppsScriptDraft } from './appsScriptDraft';
+import type { AppsScriptGenerationPreview } from './appsScriptGenerationPreview';
 import type { AppsScriptJobKind } from './appsScriptJobKind';
 import type { AppsScriptJobState } from './appsScriptJobState';
 import type { AppsScriptPreparedRequirements } from './appsScriptPreparedRequirements';
@@ -25,4 +26,5 @@ export interface AppsScriptJob {
   errorCode?: string;
   draft?: AppsScriptDraft;
   prepared?: AppsScriptPreparedRequirements;
+  preview?: AppsScriptGenerationPreview;
 }

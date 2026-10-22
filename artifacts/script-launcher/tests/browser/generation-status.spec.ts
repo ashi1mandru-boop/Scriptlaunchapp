@@ -61,3 +61,51 @@ test('refresh recovers a genuine final failure and unlocks retry without saying 
   await expect(page.getByTestId('status-google-connection')).toHaveText('Google account connected');
   expect(api.generationRequests).toHaveLength(1);
 });
+
+test('live build shows real partial HTML with interactive sandbox controls, then hands off to review', async ({ page, api }) => {
+  api.holdJobs = true;
+  await page.getByTestId('button-generate').click();
+  await expect(page.getByTestId('status-live-build')).toBeVisible();
+  await expect(page.getByTestId('status-live-waiting')).toBeVisible();
+  await expect(page.getByTestId('status-preview-empty')).toHaveCount(0);
+
+  api.job = { ...api.job!, preview: { title: 'Live task tracker', completedFiles: 2, totalFiles: 4,
+    files: [
+      { name: 'Code', type: 'SERVER_JS', source: 'function doGet(){}' },
+      { name: 'Index', type: 'HTML', source: '<!doctype html><html><body><h1>Actual task tracker</h1><button id="toggle" onclick="document.getElementById(\'details\').hidden=false">Show details</button><p id="details" hidden>UI-only interaction works</p></body></html>' },
+    ] } };
+  await page.clock.runFor(3000);
+  await expect(page.getByTestId('text-live-files')).toHaveText('2 of 4 files written');
+  const preview = page.frameLocator('[data-testid="iframe-app-preview"]');
+  await expect(preview.getByRole('heading', { name: 'Actual task tracker' })).toBeVisible();
+  await preview.getByRole('button', { name: 'Show details' }).click();
+  await expect(preview.getByText('UI-only interaction works')).toBeVisible();
+  await expect(page.getByTestId('source-review')).toHaveCount(0);
+  await expect(page.getByTestId('text-live-preview-notice')).toContainText('not yet validated');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('status-live-build')).toBeVisible();
+  await page.getByTestId('panel-app-preview').screenshot({ path: '../../generated-artifacts/live-preview-mobile.jpg' });
+  api.job = { ...api.job!, state: 'completed', stage: 'completed', message: 'Ready for source review.' };
+  await page.clock.runFor(3000);
+  await expect(page.getByTestId('status-live-build')).toHaveCount(0);
+  await expect(page.getByTestId('source-review')).toBeVisible();
+  await expect(page.getByTestId('input-approve-sources')).not.toBeChecked();
+  expect(api.generationRequests).toHaveLength(1);
+  expect(api.deploymentRequests).toHaveLength(0);
+});
+
+test('failed generation retains a clearly labelled partial preview without source approval', async ({ page, api }) => {
+  api.holdJobs = true;
+  await page.getByTestId('button-generate').click();
+  api.job = { ...api.job!, state: 'failed', stage: 'failed', message: 'Gemini is temporarily busy.',
+    preview: { title: 'Unfinished tracker', completedFiles: 2, totalFiles: 4,
+      files: [{ name: 'Index', type: 'HTML', source: '<h1>Unfinished tracker</h1>' }] } };
+  await page.getByTestId('button-refresh-projects').click();
+  await expect(page.getByTestId('text-live-stage')).toHaveText('Build failed');
+  await expect(page.getByTestId('text-live-preview-notice')).toContainText('not a draft');
+  await expect(page.frameLocator('[data-testid="iframe-app-preview"]').getByRole('heading', { name: 'Unfinished tracker' })).toBeVisible();
+  await expect(page.getByTestId('source-review')).toHaveCount(0);
+  await expect(page.getByTestId('button-generate')).toBeEnabled();
+  expect(api.deploymentRequests).toHaveLength(0);
+});

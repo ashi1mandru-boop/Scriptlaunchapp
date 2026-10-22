@@ -27,7 +27,7 @@ function response(value: unknown, stop_reason: Message["stop_reason"] = "end_tur
   return { content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value), citations: null }], stop_reason };
 }
 
-test("sequential file phases share the full brief and actual interfaces; help is written against assembled source", async () => {
+test("file phases share the full brief and actual interfaces; help is written against assembled source", async () => {
   const brief = "FIRST requirement: add/edit/delete. " + "Context. ".repeat(4000) + "LAST requirement: maximum 17.";
   let calls = 0;
   const result = await generateInPhases(brief, async (system, messages) => {
@@ -56,6 +56,53 @@ test("sequential file phases share the full brief and actual interfaces; help is
   assert.ok(index.includes(sources[3]));
   assert.ok(!index.includes("sl:include:"));
   assert.deepEqual(result.guideSteps, plan.guideSteps);
+});
+
+test("progress publishes real partial pages before help, with monotonic file counts", async () => {
+  const counts: number[] = [];
+  let htmlBeforeHelp = false, helpStarted = false;
+  await generateInPhases("Build a task tracker.", async (_system, messages) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) {
+      helpStarted = true;
+      assert.ok(htmlBeforeHelp, "Preview must be available before final help and validation");
+      return response({ guideSteps: plan.guideSteps });
+    }
+    if (!prompt.includes("ASSIGNED FILE:")) return response(plan);
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    return response(sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  }, undefined, async (_stage, _message, snapshot) => {
+    if (!snapshot) return;
+    counts.push(snapshot.completedFiles);
+    assert.equal(snapshot.totalFiles, 4);
+    const index = snapshot.files.find(file => file.name === "Index");
+    if (index) {
+      assert.ok(!helpStarted);
+      assert.ok(!index.source.includes("sl:include:"));
+      assert.ok(index.source.includes('id="form"'));
+      htmlBeforeHelp = true;
+    }
+  });
+  assert.deepEqual(counts, [0, 1, 2, 3, 4]);
+});
+
+test("independent fragments run two at a time only after authoritative interfaces exist", async () => {
+  let active = 0, peak = 0, coreReady = 0;
+  await generateInPhases("Build a task tracker.", async (_system, messages) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) return response({ guideSteps: plan.guideSteps });
+    if (!prompt.includes("ASSIGNED FILE:")) return response(plan);
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    if (["Code", "Index"].includes(assigned.name)) coreReady++;
+    else {
+      assert.equal(coreReady, 2);
+      active++; peak = Math.max(peak, active);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      active--;
+    }
+    return response(sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  });
+  assert.equal(peak, 2);
 });
 
 test("a truncated file is continued independently before the next file starts", async () => {

@@ -125,8 +125,8 @@ router.post(["/apps-script/generate", "/apps-script/prepare", "/apps-script/jobs
     }
     throw error;
   }
-  const progress = async (stage: string, message: string) => {
-    if (jobId) await generationProgress(auth.owner, jobId, stage, message);
+   const progress = async (stage: string, message: string, preview?: Parameters<typeof generationProgress>[4]) => {
+     if (jobId) await generationProgress(auth.owner, jobId, stage, message, preview);
   };
   const work = async () => {
   let success = false;

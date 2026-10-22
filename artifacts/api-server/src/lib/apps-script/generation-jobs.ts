@@ -104,8 +104,8 @@ export async function startGenerationJob(owner: string, kind: AppsScriptJob["kin
   }
   return { job: publicJob(record), created: true };
 }
-export async function generationProgress(owner: string, id: string, stage: string, message: string) {
-  if (!await update(owner, id, { stage, message, updatedAt: new Date() })) {
+export async function generationProgress(owner: string, id: string, stage: string, message: string, preview?: AppsScriptJob["preview"]) {
+  if (!await update(owner, id, { stage, message, ...(preview ? { preview } : {}), updatedAt: new Date() })) {
     throw new ProjectError(409, "This generation is no longer active. Refresh projects to check its outcome.");
   }
 }

@@ -26,3 +26,9 @@ Automatically prepare user descriptions and reference facts into a concise, budg
 **Why:** The user requested automatic conversion of their input into a token-efficient form. Shorter input does not guarantee smaller generated source, and exact token counting is unavailable through the integration's supported Messages API. Silent feature removal or text slicing is not an acceptable budget strategy.
 
 **How to apply:** Reject incomplete or over-budget preparation explicitly. Preserve bounded output continuation and source approval; distinguish input preparation budgets from the model's per-response output allowance. Explain the additional AI step and credits.
+
+Model discovery and a short connection check do not prove that a full multi-request Gemini generation will finish. Handle transient capacity failures and per-model quotas throughout preparation, file generation and help, with one bounded retry policy rather than nested retries.
+
+**Why:** Gemini listed models that returned 404 or persistent 503; another model passed a short check and wrote all source files but hit 429 during the help request. A later full run encountered 503 on both available models. Do not report a complete live generation as verified on the basis of a smoke response.
+
+**How to apply:** Preserve user requirements across Gemini-only failover, stop promptly on authorization failures, and report quota/capacity failures honestly when recovery is exhausted. Keep partial previews distinct from deployable results. Never claim that retries can remove Google-imposed quotas or capacity limits.

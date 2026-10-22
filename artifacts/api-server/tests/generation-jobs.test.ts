@@ -6,7 +6,7 @@ import { google } from "googleapis";
 import express from "express";
 import router from "../src/routes/apps-script";
 import { OAUTH_SCOPES } from "../src/lib/apps-script/constants";
-import { beginGenerationSave, failGenerationJob, latestGenerationJob, startGenerationJob } from "../src/lib/apps-script/generation-jobs";
+import { beginGenerationSave, failGenerationJob, generationProgress, latestGenerationJob, startGenerationJob } from "../src/lib/apps-script/generation-jobs";
 
 delete process.env.MONGODB_URI;
 process.env.GOOGLE_OAUTH_CLIENT_ID = "job-test-client";
@@ -109,4 +109,20 @@ test("a conflicting request ID cannot replace another owner's job in temporary s
   assert.equal((await latestGenerationJob("collision-owner", original.job.id))?.id, original.job.id);
   assert.equal(await latestGenerationJob("different-owner", original.job.id), null);
   await failGenerationJob("collision-owner", original.job.id, 500, "Test cleanup");
+});
+
+test("partial previews are owned job progress, never saved review drafts; failures retain them", async () => {
+  const { job } = await startGenerationJob("preview-owner", "generation");
+  const preview = { title: "Task tracker", completedFiles: 1, totalFiles: 3,
+    files: [{ name: "Index", type: "HTML" as const, source: '<main id="tasks">Actual partial page</main>' }] };
+  await generationProgress("preview-owner", job.id, "generating", "Writing the client.", preview);
+  const status = await latestGenerationJob("preview-owner", job.id);
+  assert.deepEqual(status?.preview, preview);
+  assert.equal(status?.state, "running");
+  assert.equal(status?.draft, undefined);
+  assert.equal(await latestGenerationJob("other-preview-owner", job.id), null);
+  await assert.rejects(generationProgress("other-preview-owner", job.id, "generating", "Wrong owner", preview));
+  await failGenerationJob("preview-owner", job.id, 502, "Provider temporarily unavailable.");
+  assert.deepEqual((await latestGenerationJob("preview-owner", job.id))?.preview, preview);
+  assert.equal((await latestGenerationJob("preview-owner", job.id))?.draft, undefined);
 });
