@@ -43,11 +43,11 @@ export async function collectGenerationResponse(
       throw new Error("The generated source bundle is too large. Split this project into smaller apps. Nothing was deployed.");
     }
     if (response.stop_reason === "end_turn") {
-      if (!chunk.trim()) throw new Error("Gemini returned no app code. Please try generating again.");
+      if (!chunk.trim()) throw new Error("Antigravity returned no app code. Please try generating again.");
       return text;
     }
     if (response.stop_reason !== "max_tokens") {
-      throw new Error("Gemini did not finish generating the app. No incomplete code will be offered for deployment. Please try again.");
+      throw new Error("Antigravity did not finish generating the app. No incomplete code will be offered for deployment. Please try again.");
     }
     // Sometimes the limit is reached after the complete JSON has been emitted.
     // The app's structural, syntax and safety validation still runs afterwards.

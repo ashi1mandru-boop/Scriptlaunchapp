@@ -478,7 +478,7 @@ export default function Workspace() {
                   <label htmlFor="project-description" className="mb-2 block text-[12px] font-bold text-[#334e42]">{isUpdate ? 'What should change?' : 'What should your web app do?'}</label>
                   <textarea id="project-description" data-testid="input-project-description" value={description}
                     onChange={(e) => { editInputs(); setDescription(e.target.value); }} disabled={busy} maxLength={maxChars} rows={5}
-                    placeholder={isUpdate ? 'For example: Add a "returned" checkbox to each booking and hide returned items from the main list.' : "For example: Build a simple equipment checkout tool for our studio. Let the team reserve gear by date, see what's available, and send a confirmation email."}
+                    placeholder={isUpdate ? 'For example: Add a "returned" checkbox to each booking and hide returned items from the main list.' : "For example: Build a simple equipment checkout tool for our studio. Let the team reserve gear by date, see what's available, and mark items as returned."}
                     className="w-full resize-y rounded-xl border border-[#dcd8ce] bg-[#fffdf8] px-4 py-3 text-[14px] leading-6 text-[#244237] outline-none transition placeholder:text-[#a4aaa3] focus:border-[#4a8a70] focus:ring-4 focus:ring-[#4a8a70]/10" />
                   <div className="mt-2 flex items-center justify-between gap-4 text-[11px]">
                     <span className={description.trim().length > 0 && description.trim().length < 10 ? 'text-[#bc624d]' : 'text-[#8b9990]'}>
@@ -488,7 +488,10 @@ export default function Workspace() {
                   </div>
                   <p data-testid="input-token-estimate" className="mt-2 text-[11px] leading-5 text-[#62766c]">
                     Description UTF-8 safety bound: {new TextEncoder().encode(description).length.toLocaleString()} tokens before condensation (files and prompt overhead not included; not an exact token count).
-                    {' '}Apps are planned first, then generated file by file within the 8,192-token response limit. Larger apps take longer and use more AI credits.
+                    {' '}Apps use Antigravity and are generated file by file with a bounded token budget. Larger apps take longer and use more AI credits.
+                  </p>
+                  <p data-testid="ai-quota-notice" className="mt-1 text-[11px] leading-5 text-[#62766c]">
+                    AI work across ScriptLaunch projects shares a 60 requests/minute and 100K token/minute safety budget. Requests may wait for capacity; Google’s daily quota and other apps using the same Google project still apply. Antigravity requires Google-hosted interaction storage.
                   </p>
                 </div>
                 <ReferenceFiles files={files} allowedExtensions={allowedExtensions} maxFiles={maxFiles} maxFileSize={maxFileSize} disabled={busy} error={fileError}

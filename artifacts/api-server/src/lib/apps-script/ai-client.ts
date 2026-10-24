@@ -1,141 +1,119 @@
 import type { Message, MessageParam } from "@anthropic-ai/sdk/resources/messages";
 import pLimit from "p-limit";
 import { setTimeout as delay } from "node:timers/promises";
+import { sharedAiRateGate, type AiRateGate } from "./ai-rate-limit";
 
-export const GENERATION_MODEL = "gemini-3-flash-preview";
-export const FALLBACK_GENERATION_MODEL = "gemini-3.5-flash";
+export const GENERATION_MODEL = "antigravity-preview-09-2026";
 const aiLimit = pLimit(2);
 const MAX_ATTEMPTS = 3;
 type RetryNotice = (message: string) => Promise<void>;
-
 interface GenerationRequest {
   model: string;
   max_tokens: number;
   system: string;
   messages: MessageParam[];
 }
-interface GeminiResponse {
-  candidates?: {
-    content?: { parts?: { text?: string; thought?: boolean }[] };
-    finishReason?: string;
-  }[];
+interface Interaction {
+  status?: string;
+  steps?: { type?: string; content?: { type?: string; text?: string }[] }[];
 }
 
 export class GeminiError extends Error {
-  constructor(public readonly status: number, public readonly retryAfterMs = 1000) {
+  constructor(public readonly status: number, public readonly retryAfterMs = 60000, public readonly dailyQuota = false) {
     super(status === 429
-      ? "Gemini's request quota or rate limit was reached. Check your Gemini API billing and quota, then try again."
+      ? dailyQuota
+        ? "Antigravity's daily quota was reached. Wait for Google's quota reset or check the project's quota in AI Studio. Nothing was deployed."
+        : "Antigravity's request or token quota was reached. Other apps using the same Google project also consume this quota. Try again after the cooldown."
       : status === 400 || status === 401 || status === 403
-        ? "Gemini rejected the API request. Check the Gemini API key, API restrictions, and project access."
+        ? "Google rejected this app's Antigravity request. Check Gemini API key restrictions and Antigravity access for this Google project."
         : status === 404
-          ? "This Gemini model is unavailable. Please try again shortly."
-          : "Gemini is temporarily busy. Your brief is unchanged. Please try again shortly.");
+          ? "The Antigravity agent is unavailable for this Google project. Check agent access in Google AI Studio."
+          : "Antigravity is temporarily busy. Your brief is unchanged. Please try again shortly.");
     this.name = "GeminiError";
   }
 }
 
-// Keep the existing generation response boundary so phased output recovery,
-// validation, and source approval are independent of the AI provider.
-export function createAiClient(onRetry?: RetryNotice) {
-  return { messages: new GeminiMessages(onRetry) };
+// Preserve the phased-output boundary; every AI path uses the agent, never a
+// silent fallback to a Flash model with a different quota.
+export function createAiClient(onRetry?: RetryNotice, gate: AiRateGate = sharedAiRateGate) {
+  return { messages: new AntigravityMessages(onRetry, gate) };
 }
-
-class GeminiMessages {
-  constructor(private readonly onRetry?: RetryNotice) {}
-  private modelOverride?: string;
-
-  async create(
-    request: GenerationRequest,
-    options?: { signal?: AbortSignal },
-  ): Promise<Pick<Message, "content" | "stop_reason">> {
-    let model = request.model === GENERATION_MODEL ? this.modelOverride ?? request.model : request.model;
+class AntigravityMessages {
+  constructor(private readonly onRetry: RetryNotice | undefined, private readonly gate: AiRateGate) {}
+  async create(request: GenerationRequest, options?: { signal?: AbortSignal }): Promise<Pick<Message, "content" | "stop_reason">> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       options?.signal?.throwIfAborted();
-      try {
-        const result = await this.attempt({ ...request, model }, options);
-        if (request.model === GENERATION_MODEL && model !== request.model) this.modelOverride = model;
-        return result;
-      }
+      try { return await this.attempt(request, options); }
       catch (error) {
         options?.signal?.throwIfAborted();
         const retryable = error instanceof GeminiError
-          ? [404, 408, 429, 500, 502, 503, 504].includes(error.status)
+          ? !error.dailyQuota && [408, 429, 500, 502, 503, 504].includes(error.status)
           : error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError");
+        if (error instanceof GeminiError && error.status === 429) await this.gate.cooldown(error.retryAfterMs);
         if (!retryable || attempt === MAX_ATTEMPTS - 1) throw error;
-        // Per-model quotas can be exhausted while another Gemini model remains
-        // available on the same key. Never fail over on credential errors.
-        const previousModel = model;
-        if (model === GENERATION_MODEL && error instanceof GeminiError &&
-            ([404, 429].includes(error.status) || attempt > 0 && error.status >= 500)) {
-          model = FALLBACK_GENERATION_MODEL;
-        }
-        await this.onRetry?.(model !== previousModel
-          ? "The first Gemini model is busy or rate-limited. Continuing this step with another Gemini model; your requirements are unchanged."
-          : `Gemini is temporarily busy. Retrying this step (${attempt + 2} of ${MAX_ATTEMPTS}); your generation is still running.`);
-        const waitMs = error instanceof GeminiError && error.status === 429 && model === previousModel
-          ? Math.min(30000, Math.max(error.retryAfterMs, 1000 * (attempt + 1)))
-          : 1000 * (attempt + 1);
+        // Do not shorten Google's Retry-After. Very long quotas fail explicitly
+        // rather than keeping an owner waiting beyond the generation deadline.
+        const waitMs = error instanceof GeminiError && error.status === 429 ? error.retryAfterMs : 1000 * (attempt + 1);
+        if (waitMs > 120000) throw error;
+        await this.onRetry?.(`Antigravity is busy or rate-limited. Waiting ${Math.ceil(waitMs / 1000)} seconds before retry ${attempt + 2} of ${MAX_ATTEMPTS}; your requirements are unchanged.`);
         await delay(waitMs, undefined, { signal: options?.signal });
       }
     }
-    throw new Error("Gemini retries exhausted.");
+    throw new Error("Antigravity retries exhausted.");
   }
-
-  private async attempt(
-    request: GenerationRequest,
-    options?: { signal?: AbortSignal },
-  ): Promise<Pick<Message, "content" | "stop_reason">> {
+  private async attempt(request: GenerationRequest, options?: { signal?: AbortSignal }): Promise<Pick<Message, "content" | "stop_reason">> {
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) throw new Error("Gemini is not configured. Add GEMINI_API_KEY to the server secrets.");
-    const signal = options?.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(180000)])
-      : AbortSignal.timeout(180000);
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(request.model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      signal,
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: request.system }] },
-        contents: request.messages.map(message => ({
-          role: message.role === "assistant" ? "model" : "user",
-          parts: typeof message.content === "string" ? [{ text: message.content }] :
-            message.content.map(block => {
-              if (block.type !== "text") throw new Error("Only text input is supported for project generation.");
-              return { text: block.text };
-            }),
-        })),
-        generationConfig: {
-          maxOutputTokens: request.max_tokens + 512,
-          thinkingConfig: { thinkingBudget: 512 },
-        },
-      }),
-    });
-    // Never expose provider response bodies or request headers in errors.
-    if (!response.ok) {
-      let retryAfterMs = Number(response.headers.get("Retry-After")) * 1000 || 1000;
-      if (response.status === 429) {
-        // Read only timing metadata; discard provider identifiers and messages.
-        const payload = await response.json().catch(() => null) as { error?: { details?: { retryDelay?: string }[] } } | null;
-        const retryDelay = payload?.error?.details?.find(detail => typeof detail.retryDelay === "string")?.retryDelay;
-        if (retryDelay && /^\d+(?:\.\d+)?s$/.test(retryDelay)) retryAfterMs = Number.parseFloat(retryDelay) * 1000;
-      } else await response.body?.cancel();
-      throw new GeminiError(response.status, retryAfterMs);
-    }
-    const result = await response.json() as GeminiResponse;
-    const candidate = result.candidates?.[0];
-    if (!candidate || !["STOP", "MAX_TOKENS"].includes(candidate.finishReason ?? "")) {
-      throw new Error("Gemini could not complete this response. No incomplete app will be offered for deployment.");
-    }
-    const text = (candidate.content?.parts ?? []).filter(part => !part.thought).map(part => part.text ?? "").join("");
-    return {
-      content: [{ type: "text", text, citations: null }],
-      stop_reason: candidate.finishReason === "MAX_TOKENS" ? "max_tokens" : "end_turn",
-    };
+    if (!apiKey) throw new Error("Antigravity is not configured. Add GEMINI_API_KEY to the server secrets.");
+    if (request.model !== GENERATION_MODEL) throw new Error("All ScriptLaunch AI requests must use Antigravity.");
+    const input = request.messages.map(message => ({
+      role: message.role === "assistant" ? "model" : "user",
+      content: typeof message.content === "string" ? [{ type: "text", text: message.content }] :
+        message.content.map(block => {
+          if (block.type !== "text") throw new Error("Only text input is supported for project generation.");
+          return { type: "text", text: block.text };
+        }),
+    }));
+    // UTF-8 is an intentionally conservative bound, NOT an exact token count.
+    // Reserve input + the full visible output allowance + agent reasoning room.
+    const budget = Buffer.byteLength(request.system + JSON.stringify(input), "utf8") + request.max_tokens + 4096;
+    const release = await this.gate.acquire(Math.ceil(budget * 1.05), options?.signal, this.onRetry);
+    try {
+      const signal = options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(300000)]) : AbortSignal.timeout(300000);
+      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey }, signal,
+        body: JSON.stringify({
+          agent: GENERATION_MODEL, input, system_instruction: request.system,
+          // Required by the managed agent. Each phase has a fresh isolated
+          // environment; no OAuth tokens, secrets or local files are provided.
+          environment: "remote", tools: [],
+          agent_config: { type: "antigravity", max_total_tokens: budget },
+        }),
+      });
+      if (!response.ok) {
+        const retryAfter = response.headers.get("Retry-After");
+        let retryAfterMs = retryAfter
+          ? (/^\d+(?:\.\d+)?$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now())
+          : 60000;
+        let dailyQuota = false;
+        if (response.status === 429) {
+          const payload = await response.json().catch(() => null) as { error?: { details?: { retryDelay?: string; violations?: { quotaId?: string }[] }[] } } | null;
+          for (const detail of payload?.error?.details ?? []) {
+            if (detail.retryDelay && /^\d+(?:\.\d+)?s$/.test(detail.retryDelay)) retryAfterMs = Math.max(retryAfterMs, Number.parseFloat(detail.retryDelay) * 1000);
+            if (detail.violations?.some(item => /per.?day|daily/i.test(item.quotaId ?? ""))) dailyQuota = true;
+          }
+        } else await response.body?.cancel();
+        throw new GeminiError(response.status, Math.max(1000, Number.isFinite(retryAfterMs) ? retryAfterMs : 60000), dailyQuota);
+      }
+      const result = await response.json() as Interaction;
+      if (!["completed", "incomplete"].includes(result.status ?? "")) {
+        throw new Error("Antigravity did not finish this phase. No incomplete app will be offered for deployment.");
+      }
+      const output = result.steps?.filter(step => step.type === "model_output").at(-1);
+      const text = (output?.content ?? []).filter(part => part.type === "text").map(part => part.text ?? "").join("");
+      return { content: [{ type: "text", text, citations: null }], stop_reason: result.status === "incomplete" ? "max_tokens" : "end_turn" };
+    } finally { await release(); }
   }
 }
-
-// One retry policy in the client covers every path, including brief preparation.
-// Do not nest retries here: multiplying them delays failures and wastes credits.
 export async function batchProcess<T, R>(items: T[], processor: (item: T, index: number) => Promise<R>) {
   return Promise.all(items.map((item, index) => aiLimit(() => processor(item, index))));
 }

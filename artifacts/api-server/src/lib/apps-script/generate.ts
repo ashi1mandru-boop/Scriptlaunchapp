@@ -8,6 +8,7 @@ import { generateInPhases, type GenerationProgress } from "./phased-generation";
 import type { InputPreparation } from "./prepare-compact-input";
 import { attachManageProject, projectSourceContext } from "./project-context";
 import { attachSheetStorage, hasEditablePublicSheet, isPublicApp, PUBLIC_MANIFEST } from "./sheet-storage";
+import { publicStorageViolations } from "./source-policy";
 
 export interface GeneratedApp {
   projectId?: string;
@@ -64,6 +65,7 @@ export async function generateApp(description: string, references: string, proje
   // context after checking the budget or rewrite confirmed requirements.
   const prepared = confirmedInput ? confirmGenerationInput(confirmedInput, confirmedInput.description) : await prepareGenerationInput(description, generationReferences(references, base), undefined, signal);
   const client = createAiClient(async message => { await progress?.("retrying", message); });
+  const useSheets = !base || isPublicApp(base) || base.files.some(file => file.name === "ScriptLaunchData");
   const data = await generateInPhases(generationUserMessage(prepared.description, prepared.references), async (system, messages) => {
       const [message] = await batchProcess([messages], (input) => {
         signal?.throwIfAborted();
@@ -72,15 +74,14 @@ export async function generateApp(description: string, references: string, proje
         }, { signal });
       });
       return message;
-    }, signal, progress);
+    }, signal, progress, useSheets);
   await progress?.("validating", "Checking the generated source and Google Apps Script entry points.");
-  if (!data || typeof data !== "object") throw new Error("Gemini returned an invalid app.");
+  if (!data || typeof data !== "object") throw new Error("Antigravity returned an invalid app.");
   const candidate = data;
   if (typeof candidate.title !== "string" || !Array.isArray(candidate.files) || candidate.files.length < 2 || candidate.files.length > 8) {
-    throw new Error("Gemini returned an incomplete app.");
+    throw new Error("Antigravity returned an incomplete app.");
   }
   const names = new Set<string>();
-  const useSheets = !base || isPublicApp(base) || base.files.some(file => file.name === "ScriptLaunchData");
   if (useSheets && candidate.files.length > 7) throw new Error("The app must leave room for its reviewed Google Sheets storage helper.");
   const files = candidate.files.map((file: unknown): GeneratedApp["files"][number] => {
     if (!file || typeof file !== "object") throw new Error("Invalid generated file.");
@@ -92,7 +93,7 @@ export async function generateApp(description: string, references: string, proje
       throw new Error("The generated app requested dynamic execution or OAuth-token access. Try a project without those capabilities.");
     }
     if (item.type === "SERVER_JS") {
-      if (useSheets && /\b(?:SpreadsheetApp|DriveApp|Drive|GmailApp|MailApp|CalendarApp|DocumentApp|FormApp|SlidesApp|ContactsApp|ScriptApp|UrlFetchApp|Session|PropertiesService|initializeProjectData|getProjectDataSheetLink)\b/.test(item.source)) {
+      if (useSheets && publicStorageViolations(item.source).length) {
         throw new Error("Public demos must use the dedicated ScriptLaunchData storage API, not direct account services. Please generate again without broader Google integrations.");
       }
       try { new Script(item.source); }

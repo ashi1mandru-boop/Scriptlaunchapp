@@ -3,7 +3,7 @@ name: Generation budget decisions
 description: Why long app output uses bounded continuation rather than silently reduced scope or incomplete drafts.
 ---
 
-Generate large apps through a shared plan and independent file phases, with bounded continuation inside each file, rather than extending one whole-app JSON response indefinitely. Preserve requested features and the user's chosen provider; explain that larger generations take longer and use more AI credits. The user's request to use their Gemini key supersedes the earlier instruction to preserve Claude.
+Generate large apps through a shared plan and independent file phases, with bounded continuation inside each file, rather than extending one whole-app JSON response indefinitely. Preserve requested features and the user's chosen provider; explain that larger generations take longer and use more AI credits. The user now requests Antigravity through their Gemini key; see [Antigravity policy](antigravity-policy.md).
 
 **Why:** The user exhausted whole-app output continuation even on a modest description. Short input does not imply short generated code. Per-file output preserves the model's response allowance without unlimited paid requests.
 
@@ -31,4 +31,4 @@ Model discovery and a short connection check do not prove that a full multi-requ
 
 **Why:** Gemini listed models that returned 404 or persistent 503; another model passed a short check and wrote all source files but hit 429 during the help request. A later full run encountered 503 on both available models. Do not report a complete live generation as verified on the basis of a smoke response.
 
-**How to apply:** Preserve user requirements across Gemini-only failover, stop promptly on authorization failures, and report quota/capacity failures honestly when recovery is exhausted. Keep partial previews distinct from deployable results. Never claim that retries can remove Google-imposed quotas or capacity limits.
+**How to apply:** Preserve user requirements during bounded retries, stop promptly on authorization failures, and report quota/capacity failures honestly when recovery is exhausted. The later Antigravity-only request supersedes the historical direct-model failover policy. Keep partial previews distinct from deployable results. Never claim that retries can remove Google-imposed quotas or capacity limits.

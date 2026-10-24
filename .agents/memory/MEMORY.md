@@ -9,3 +9,4 @@
 - [Atlas networking](atlas-networking.md) — a TLS alert is not proof of bad credentials; verify Atlas access settings and explain dynamic-IP allowlist tradeoffs.
 - [Daily project target](daily-project-target.md) — 50 per day, progress-only; remaining means unused target, not queued work or an enforced quota.
 - [Generation operation safety](generation-operations.md) — preserve trackable outcomes, completion notices, safe internal refresh, failure allowances, and late-write protection.
+- [Antigravity policy](antigravity-policy.md) — all ScriptLaunch AI calls use Antigravity; shared minute budgets do not remove Google project-wide daily quotas.

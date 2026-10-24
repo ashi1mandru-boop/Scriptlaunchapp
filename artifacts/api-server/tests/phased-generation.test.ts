@@ -23,6 +23,53 @@ const sources = [
   "<style>body{color:navy}</style>",
   "<script>function load(){return 17}load();</script>",
 ];
+
+test("unsafe public storage is repaired once before dependent files and final help", async () => {
+  let repaired = false;
+  const stages: string[] = [];
+  await generateInPhases("Build an equipment tracker with add/edit/delete.", async (system, messages) => {
+    const prompt = String(messages[0].content);
+    if (system.startsWith("You repair ONE")) {
+      assert.match(prompt, /APPROVED PLAN/);
+      assert.match(prompt, /SpreadsheetApp/);
+      repaired = true;
+      return response(sources[0] + ';function listItems(){return ScriptLaunchData.list("Items")}');
+    }
+    if (prompt.startsWith("FINAL GUIDE")) return response({ guideSteps: plan.guideSteps });
+    if (!prompt.includes("ASSIGNED FILE:")) return response(plan);
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    if (assigned.name === "Code") return response(sources[0] + ';var sheet=SpreadsheetApp.create("unsafe")');
+    assert.ok(repaired);
+    assert.ok(!prompt.includes('SpreadsheetApp.create("unsafe")'));
+    return response(sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  }, undefined, async stage => { stages.push(stage); });
+  assert.ok(repaired);
+  assert.ok(stages.includes("repairing"));
+});
+
+test("persistent public-storage violations stop after one repair without a deployable result", async () => {
+  let attempts = 0;
+  await assert.rejects(generateInPhases("Build a tracker.", async (system, messages) => {
+    const prompt = String(messages[0].content);
+    if (!prompt.includes("ASSIGNED FILE:")) return response(plan);
+    if (system.startsWith("You repair ONE")) attempts++;
+    return response('function doGet(){return HtmlService.createHtmlOutputFromFile("Index")} var unsafe=PropertiesService.getScriptProperties()');
+  }), /storage repair could not satisfy/);
+  assert.equal(attempts, 1);
+});
+
+test("existing private projects are not silently converted to public-demo storage", async () => {
+  const privateCode = sources[0] + ';function listItems(){return SpreadsheetApp.openById("existing").getSheets()[0].getDataRange().getValues()}';
+  const result = await generateInPhases("Preserve this private project's storage.", async (system, messages) => {
+    assert.ok(!system.startsWith("You repair ONE"));
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) return response({ guideSteps: plan.guideSteps });
+    if (!prompt.includes("ASSIGNED FILE:")) return response(plan);
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    return response(assigned.name === "Code" ? privateCode : sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  }, undefined, undefined, false);
+  assert.equal(result.files.find(file => file.name === "Code")?.source, privateCode);
+});
 function response(value: unknown, stop_reason: Message["stop_reason"] = "end_turn") {
   return { content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value), citations: null }], stop_reason };
 }
@@ -41,7 +88,7 @@ test("file phases share the full brief and actual interfaces; help is written ag
       return response({ guideSteps: plan.guideSteps });
     }
     assert.ok(prompt.startsWith(brief), "Every phase receives the full prepared requirements");
-    assert.match(system, /8,192-token/);
+    assert.match(system, /bounded phase token budget/);
     if (calls++ === 0) return response(plan);
     assert.match(prompt, /maximum 17 items/);
     if (calls > 2) assert.ok(prompt.includes(sources[0]), "Clients receive the actual server response contract");

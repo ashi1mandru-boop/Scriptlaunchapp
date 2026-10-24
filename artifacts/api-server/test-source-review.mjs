@@ -18,6 +18,7 @@ await build({
   outExtension: { ".js": ".mjs" },
   platform: "node",
   bundle: true,
+  external: ["mongodb"],
   format: "esm",
 });
 execFileSync(process.execPath, ["--test", ".cache/gemini-client.test.mjs"], { stdio: "inherit" });
