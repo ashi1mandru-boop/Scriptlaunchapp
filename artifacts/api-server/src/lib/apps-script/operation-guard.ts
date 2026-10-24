@@ -30,13 +30,13 @@ export class AccountOperations {
     if (kind !== "deployment") this.usage.set(key, quota);
     const lease = { kind };
     this.active.set(key, lease);
-    const controller = new AbortController();
     let finished = false;
     return {
       // Only wrap work BEFORE saving source or writing to Google. Even if an
       // underlying library ignores abort, late results never reach the caller.
       run: async <T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> => {
         if (kind === "deployment") throw new Error("Do not time out a partially completed Google deployment.");
+        const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const deadline = new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
@@ -59,3 +59,4 @@ export class AccountOperations {
     };
   }
 }
+export const accountOperations = new AccountOperations();

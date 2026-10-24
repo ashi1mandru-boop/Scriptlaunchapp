@@ -147,8 +147,9 @@ export function useGenerationTracker(options: {
     notificationsEnabled,
     refresh: () => refetchRef.current(),
     acceptJob,
-    start: () => {
-      const id = crypto.randomUUID();
+    start: (resumeId?: string) => {
+      const id = resumeId ?? crypto.randomUUID();
+      dismissed.current.delete(id);
       requested.current = { id, at: Date.now() };
       setJobId(id);
       setRecovering(true); setStartMessage(''); setJob(null);

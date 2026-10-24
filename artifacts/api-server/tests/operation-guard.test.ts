@@ -75,3 +75,20 @@ test("completion cancels the deadline, and deployment leases cannot be expired d
   deployment.finish(false);
   guard.acquire("owner", "generation", 0).finish(false);
 });
+
+test("recovery windows get a fresh signal without releasing the original account lock", async () => {
+  const guard = new AccountOperations(10);
+  const lease = guard.acquire("recovery-owner", "generation");
+  let oldSignal!: AbortSignal;
+  await assert.rejects(lease.run(async signal => {
+    oldSignal = signal;
+    return new Promise<string>(() => {});
+  }), /timed out/);
+  assert.equal(oldSignal.aborted, true);
+  assert.throws(() => guard.acquire("recovery-owner", "generation"), /still running/);
+  assert.equal(await lease.run(async signal => {
+    assert.equal(signal.aborted, false);
+    return "finished from checkpoint";
+  }), "finished from checkpoint");
+  lease.finish(true);
+});

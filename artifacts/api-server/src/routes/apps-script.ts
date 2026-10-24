@@ -10,13 +10,13 @@ import { createReviewDraft, validateReviewDraft, consumeReviewDraft } from "../l
 import { MAX_DESCRIPTION_CHARACTERS, GENERATION_INPUT_BUDGET, prepareGenerationInput, type PreparedGenerationInput } from "../lib/apps-script/prepare-input";
 import { createPreparedRequirements, resolvePreparedRequirements } from "../lib/apps-script/prepared-requirements";
 import { claimProjectDeployment, finishProjectDeployment, getOwnedProject, getOwnedVersion, projectDatabase, projectFailure, ProjectError, saveProjectVersion } from "../lib/projects";
-import { AccountOperations, OperationError } from "../lib/apps-script/operation-guard";
+import { accountOperations as operations, OperationError } from "../lib/apps-script/operation-guard";
 import { aiAuthorizationBackoff, AI_AUTHORIZATION_MESSAGE, recordAiAuthorizationFailure } from "../lib/apps-script/ai-service-status";
-import { beginGenerationSave, completeGenerationJob, failGenerationJob, generationProgress, latestGenerationJob, startGenerationJob } from "../lib/apps-script/generation-jobs";
+import { beginGenerationSave, completeGenerationJob, failGenerationJob, generationProgress, initializeGenerationRecovery, latestGenerationJob, startGenerationJob } from "../lib/apps-script/generation-jobs";
+import { runRecoverableGeneration } from "../lib/apps-script/generation-runner";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILE_COUNT, fields: 6, fieldSize: 1000000 } });
-const operations = new AccountOperations();
 function operationFailure(req: Request, res: Response, error: OperationError) {
   req.log.warn({ failureKind: error.code, retryAfterSeconds: error.retryAfterSeconds }, "Apps Script operation blocked or timed out");
   if (error.retryAfterSeconds) res.setHeader("Retry-After", error.retryAfterSeconds);
@@ -44,7 +44,13 @@ router.get("/apps-script/jobs", async (req, res) => {
   catch { res.status(401).json({ error: "Reconnect Google to check your project's status. Reconnecting does not cancel generation." }); return; }
   const id = req.query.jobId;
   if (id !== undefined && (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))) { res.status(400).json({ error: "Invalid generation ID." }); return; }
-  try { res.json({ job: await latestGenerationJob(auth.owner, id as string | undefined) }); }
+  try {
+    const job = await latestGenerationJob(auth.owner, id as string | undefined);
+    res.json({ job });
+    if (job?.state === "running" && job.kind === "generation" && job.stage !== "saving") {
+      void runRecoverableGeneration(auth.owner, job.id).catch(() => { req.log.warn("Build recovery will reconnect on the next status check"); });
+    }
+  }
   catch (error) {
     const failure = projectFailure(error);
     res.status(failure?.status ?? 503).json({ error: failure?.message ?? "Status is temporarily unavailable. Your generation has not been marked as failed. Retry shortly." });
@@ -100,7 +106,13 @@ router.post(["/apps-script/generate", "/apps-script/prepare", "/apps-script/jobs
   try {
     if (background) {
       const started = await startGenerationJob(auth.owner, preparing ? "preparation" : "generation", input.data.requestId);
-      if (!started.created) { res.status(202).json(started.job); return; }
+      if (!started.created) {
+        res.status(202).json(started.job);
+        if (started.job.state === "running" && started.job.kind === "generation") {
+          void runRecoverableGeneration(auth.owner, started.job.id).catch(() => { req.log.warn("Build recovery will reconnect on the next status check"); });
+        }
+        return;
+      }
       jobId = started.job.id;
       initialJob = started.job;
     } else {
@@ -162,9 +174,26 @@ router.post(["/apps-script/generate", "/apps-script/prepare", "/apps-script/jobs
         return { prepared };
       }
       const projectId = persistent ? (input.data.projectId ?? randomUUID()) : undefined;
+      if (jobId) {
+        await initializeGenerationRecovery(auth.owner, jobId, {
+          description: input.data.description, references, projectId, base, confirmedInput,
+          expectedVersion: input.data.expectedVersion, baseVersion: input.data.baseVersion,
+          // Older jobs saved assembled previews rather than raw execution
+          // checkpoints. Reuse their complete modules, but rebuild the Index
+          // shell: expanded includes cannot be safely resumed as raw templates.
+          checkpoint: { phases: { files: (initialJob?.preview?.files ?? []).filter(file => file.name !== "Index" && file.type !== "JSON")
+            .map(file => ({ name: file.name, type: file.type as "HTML" | "SERVER_JS", source: file.source })), chunks: {} } }, slices: 0,
+        });
+        return { recover: true };
+      }
       const app = await generateApp(input.data.description, references, projectId, base, confirmedInput, signal, progress);
       return { app, projectId };
     });
+    if ("recover" in result && jobId) {
+      const draft = await runRecoverableGeneration(auth.owner, jobId, operation, () => req.log.warn({ jobId }, "Build will reconnect to its saved checkpoint"));
+      success = Boolean(draft);
+      return;
+    }
     if ("prepared" in result && result.prepared) {
       const prepared = PrepareAppsScriptResponse.parse(createPreparedRequirements(auth.owner, result.prepared, Date.now(), input.data));
       if (jobId) {

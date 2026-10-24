@@ -3,6 +3,16 @@ import { test } from "node:test";
 import type { Message, MessageParam } from "@anthropic-ai/sdk/resources/messages";
 import { collectGenerationResponse, MAX_GENERATION_RESPONSES } from "../src/lib/apps-script/generation-response";
 
+test("an explicit end marker can finish a checkpointed prefix without duplicating source", async () => {
+  const source = "<script>function load(){}load();</script>\n";
+  const checkpoint = { text: source, responses: 1, save: async () => {} };
+  const result = await collectGenerationResponse([{ role: "user", content: "Complete the original file" }], async messages => {
+    assert.ok(messages.some(message => message.role === "assistant" && message.content === source));
+    return { content: [{ type: "text", text: "\n", citations: null }], stop_reason: "end_turn" };
+  }, "source", checkpoint);
+  assert.equal(result, source + "\n");
+});
+
 const initial: MessageParam[] = [{ role: "user", content: "Build a personal equipment tracker." }];
 const complete = JSON.stringify({
   title: "Equipment tracker",

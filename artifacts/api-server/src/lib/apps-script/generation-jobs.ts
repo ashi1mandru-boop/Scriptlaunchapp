@@ -4,14 +4,31 @@ import type { AppsScriptJob, AppsScriptDraft, AppsScriptPreparedRequirements } f
 import { getOwnedVersion, ownerKey, projectDatabase, ProjectError } from "../projects";
 import { createReviewDraft } from "./review";
 import { GenerateAppsScriptResponse } from "@workspace/api-zod";
+import type { GeneratedApp, GenerationCheckpoint } from "./generate";
+import type { PreparedGenerationInput } from "./prepare-input";
 
 const COMPUTE_MS = 15 * 60_000;
+const WORKER_LEASE_MS = 75_000;
+export interface GenerationRecovery {
+  description: string;
+  references: string;
+  projectId?: string;
+  base?: GeneratedApp;
+  confirmedInput?: PreparedGenerationInput;
+  expectedVersion?: number;
+  baseVersion?: number;
+  checkpoint: GenerationCheckpoint;
+  slices: number;
+}
 interface JobRecord extends AppsScriptJob {
   _id: string;
   owner: string;
   active: boolean;
   deadlineAt: Date;
   expiresAt: Date;
+  recovery?: GenerationRecovery;
+  worker?: string;
+  leaseUntil?: Date;
 }
 const memory = new Map<string, JobRecord>();
 let indexes: Promise<unknown> | undefined;
@@ -30,16 +47,17 @@ async function collection(): Promise<Collection<JobRecord> | undefined> {
   return jobs;
 }
 function publicJob(record: JobRecord): AppsScriptJob {
-  const { _id, owner, active, deadlineAt, expiresAt, ...job } = record;
+  const { _id, owner, active, deadlineAt, expiresAt, recovery, worker, leaseUntil, ...job } = record;
+  if (job.state === "running") { delete job.errorCode; delete job.errorStatus; delete job.finishedAt; }
   return job;
 }
-async function update(owner: string, id: string, values: Partial<JobRecord>, onlyRunning = true, expiredComputeOnly = false) {
+async function update(owner: string, id: string, values: Partial<JobRecord>, onlyRunning = true, expiredComputeOnly = false, worker?: string) {
   const jobs = await collection();
-  const filter = { _id: id, owner: ownerKey(owner), ...(onlyRunning ? { active: true } : {}),
+  const filter = { _id: id, owner: ownerKey(owner), ...(worker ? { worker } : {}), ...(onlyRunning ? { active: true } : {}),
     ...(expiredComputeOnly ? { stage: { $ne: "saving" }, deadlineAt: { $lte: new Date() } } : {}) };
   if (jobs) return (await jobs.updateOne(filter, { $set: values })).matchedCount > 0;
   const record = memory.get(id);
-  if (!record || record.owner !== filter.owner || (onlyRunning && !record.active)) return false;
+  if (!record || record.owner !== filter.owner || (onlyRunning && !record.active) || worker && record.worker !== worker) return false;
   if (expiredComputeOnly && (record.stage === "saving" || record.deadlineAt.getTime() > Date.now())) return false;
   Object.assign(record, values);
   return true;
@@ -64,7 +82,7 @@ export async function latestGenerationJob(owner: string, id?: string): Promise<A
       } catch (error) {
         if (!(error instanceof ProjectError && error.status === 404)) throw error;
       }
-    } else {
+    } else if (!record.recovery) {
       await failGenerationJob(owner, record.id, 504, "This generation stopped or exceeded its time limit before saving. Your brief is unchanged. You can try again.", "operation_timeout", true);
     }
     record = await latestRecord(owner, id);
@@ -78,11 +96,27 @@ export async function latestGenerationJob(owner: string, id?: string): Promise<A
 }
 
 export async function startGenerationJob(owner: string, kind: AppsScriptJob["kind"], requestId: string = randomUUID()) {
-  await latestGenerationJob(owner); // reconcile an interrupted old compute
+  const latest = await latestGenerationJob(owner); // reconcile an interrupted old compute
+  if (latest?.state === "running" && latest.id !== requestId) return { job: latest, created: false };
   const jobs = await collection(), key = ownerKey(owner);
   const existing = jobs ? await jobs.findOne({ owner: key, $or: [{ _id: requestId }, { active: true }] }) :
     [...memory.values()].find(job => job.owner === key && (job.id === requestId || job.active));
-  if (existing) return { job: publicJob(existing), created: false };
+  if (existing) {
+    const legacy = !existing.recovery && existing.errorCode === "operation_timeout" && existing.kind === "generation" && !!existing.preview?.files.length;
+    if (existing.id === requestId && !existing.active && (existing.recovery && existing.errorCode === "generation_recoverable" || legacy)) {
+      // Explicit replay of this job ID means resume its ORIGINAL immutable input,
+      // never substitute a newly submitted brief into an old source checkpoint.
+      const changes = { active: true, state: "running" as const, stage: "recovering",
+        message: "Resuming your saved build. Completed files will be reused.",
+        ...(existing.recovery ? { recovery: { ...existing.recovery, slices: 0 } } : {}), leaseUntil: new Date(0),
+        deadlineAt: new Date(Date.now() + COMPUTE_MS), updatedAt: new Date() };
+      let revived = false;
+      if (jobs) revived = (await jobs.updateOne({ _id: existing.id, owner: key, active: false }, { $set: changes })).matchedCount > 0;
+      else if (!existing.active) { Object.assign(existing, changes); revived = true; }
+      return { job: publicJob((await latestRecord(owner, existing.id))!), created: legacy && revived };
+    }
+    return { job: publicJob(existing), created: false };
+  }
   const now = new Date();
   const record: JobRecord = {
     _id: requestId, id: requestId, owner: key, kind, active: true, state: "running",
@@ -109,17 +143,51 @@ export async function generationProgress(owner: string, id: string, stage: strin
     throw new ProjectError(409, "This generation is no longer active. Refresh projects to check its outcome.");
   }
 }
-export async function beginGenerationSave(owner: string, id: string, projectId?: string, version?: number) {
+export async function beginGenerationSave(owner: string, id: string, projectId?: string, version?: number, worker?: string) {
   const jobs = await collection();
   const values = { stage: "saving", message: "Generation checks passed. Saving your project and preparing its review.", updatedAt: new Date(), projectId, version };
   if (jobs) {
-    const claimed = await jobs.updateOne({ _id: id, owner: ownerKey(owner), active: true, deadlineAt: { $gt: new Date() } }, { $set: values });
+    const claimed = await jobs.updateOne({ _id: id, owner: ownerKey(owner), active: true, deadlineAt: { $gt: new Date() }, ...(worker ? { worker } : {}) }, { $set: values });
     if (!claimed.matchedCount) throw new ProjectError(504, "This generation expired before saving. Your brief is unchanged.");
   } else {
     const record = memory.get(id);
-    if (!record?.active || record.owner !== ownerKey(owner) || record.deadlineAt.getTime() <= Date.now()) throw new ProjectError(504, "This generation expired before saving.");
+    if (!record?.active || record.owner !== ownerKey(owner) || record.deadlineAt.getTime() <= Date.now() || worker && record.worker !== worker) throw new ProjectError(504, "This generation expired before saving.");
     Object.assign(record, values);
   }
+}
+
+// Recovery input and raw source never enter the status response or signed review
+// draft. They expire with the owner-scoped job, and contain no Google tokens.
+export async function initializeGenerationRecovery(owner: string, id: string, recovery: GenerationRecovery) {
+  if (!await update(owner, id, { recovery: structuredClone(recovery), expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60_000) })) throw new ProjectError(409, "This build is no longer active.");
+}
+export async function claimGenerationWorker(owner: string, id: string) {
+  const jobs = await collection(), now = new Date(), worker = randomUUID();
+  const values = { worker, leaseUntil: new Date(Date.now() + WORKER_LEASE_MS), deadlineAt: new Date(Date.now() + COMPUTE_MS) };
+  let record: JobRecord | null;
+  if (jobs) record = await jobs.findOneAndUpdate({
+    _id: id, owner: ownerKey(owner), active: true, kind: "generation", stage: { $ne: "saving" },
+    recovery: { $exists: true }, $or: [{ leaseUntil: { $lte: now } }, { leaseUntil: { $exists: false } }],
+  }, { $set: values }, { returnDocument: "after" });
+  else {
+    record = memory.get(id) ?? null;
+    if (!record?.active || record.owner !== ownerKey(owner) || !record.recovery || record.stage === "saving" || (record.leaseUntil && record.leaseUntil > now)) return;
+    Object.assign(record, values);
+  }
+  if (record?.recovery) return { worker, recovery: structuredClone(record.recovery) };
+  return undefined;
+}
+export async function workerUpdate(owner: string, id: string, worker: string, values: Partial<Pick<JobRecord, "recovery" | "stage" | "message" | "preview">> = {}) {
+  const jobs = await collection();
+  const changes = { ...values, updatedAt: new Date(), leaseUntil: new Date(Date.now() + WORKER_LEASE_MS), deadlineAt: new Date(Date.now() + COMPUTE_MS) };
+  if (jobs) {
+    const result = await jobs.updateOne({ _id: id, owner: ownerKey(owner), active: true, worker, stage: { $ne: "saving" } }, { $set: changes });
+    if (result.matchedCount) return;
+  } else {
+    const record = memory.get(id);
+    if (record?.active && record.owner === ownerKey(owner) && record.worker === worker && record.stage !== "saving") { Object.assign(record, structuredClone(changes)); return; }
+  }
+  throw new ProjectError(409, "Another worker has recovered this build. Reconnecting to its progress.");
 }
 export async function completeGenerationJob(owner: string, id: string, output: { projectId?: string; version?: number; draft?: AppsScriptDraft; prepared?: AppsScriptPreparedRequirements }) {
   await update(owner, id, {
@@ -128,9 +196,9 @@ export async function completeGenerationJob(owner: string, id: string, output: {
     updatedAt: new Date(), finishedAt: new Date(),
   });
 }
-export async function failGenerationJob(owner: string, id: string, status: number, message: string, code?: string, expiredComputeOnly = false) {
+export async function failGenerationJob(owner: string, id: string, status: number, message: string, code?: string, expiredComputeOnly = false, worker?: string) {
   await update(owner, id, {
     state: "failed", active: false, stage: "failed", message, errorStatus: status, errorCode: code,
     updatedAt: new Date(), finishedAt: new Date(),
-  }, true, expiredComputeOnly);
+  }, true, expiredComputeOnly, worker);
 }

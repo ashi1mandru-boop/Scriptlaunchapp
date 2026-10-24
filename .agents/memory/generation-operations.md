@@ -23,3 +23,9 @@ The preview area must show the ongoing build, not stay at “Your app appears he
 **Why:** The user explicitly requested an interactive live generation view in that section, alongside fixing provider errors and reducing generation time.
 
 **How to apply:** Keep work-in-progress previews honest about missing files, sandbox-only interactions, resets as files arrive, and unavailable Google-backed actions. Final validation and explicit source approval remain separate requirements.
+
+Timeout recovery must keep completed work and automatically continue unfinished phases in smaller sections. A user must not have to recreate a nearly completed project or provide its references and API keys again just because an operation timed out.
+
+**Why:** The user repeated this requirement after a published build hit the overall 15-minute deadline with five of six files finished. File-by-file generation alone did not solve whole-operation timeouts; a preview is not an execution checkpoint.
+
+**How to apply:** Persist owner-scoped raw source, the original prepared requirements and plan before advancing. Resume only unfinished work, including help-only failures, with bounded recovery windows and fenced worker ownership. Never cache Google access tokens in checkpoints or allow late abandoned attempts to save. If provider quotas prevent completion, preserve the checkpoint and offer resume rather than silently restarting or retrying indefinitely. Older previews may need their assembled page shell rebuilt because they lack original include markers.

@@ -22,9 +22,11 @@ export async function collectGenerationResponse(
   initialMessages: MessageParam[],
   request: (messages: MessageParam[]) => Promise<GenerationResponse>,
   format: "json" | "source" = "json",
+  checkpoint?: { text: string; responses: number; save: () => Promise<void> },
 ): Promise<string> {
-  let text = "";
-  for (let attempt = 0; attempt < MAX_GENERATION_RESPONSES; attempt++) {
+  let text = checkpoint?.text ?? "";
+  const limit = checkpoint ? 12 : MAX_GENERATION_RESPONSES;
+  for (let attempt = checkpoint?.responses ?? 0; attempt < limit; attempt++) {
     const messages: MessageParam[] = [...initialMessages];
     if (attempt > 0) {
       if (text) messages.push({ role: "assistant", content: text });
@@ -42,8 +44,15 @@ export async function collectGenerationResponse(
     if (text.length > MAX_RESPONSE_CHARACTERS) {
       throw new Error("The generated source bundle is too large. Split this project into smaller apps. Nothing was deployed.");
     }
+    if (checkpoint) {
+      checkpoint.text = text;
+      checkpoint.responses = attempt + 1;
+      // Only unfinished source prefixes are resumed. Complete phases are
+      // checkpointed by their caller after format and metadata validation.
+      if (response.stop_reason === "max_tokens") await checkpoint.save();
+    }
     if (response.stop_reason === "end_turn") {
-      if (!chunk.trim()) throw new Error("Antigravity returned no app code. Please try generating again.");
+      if (!chunk.trim() && !(checkpoint && text.trim())) throw new Error("Antigravity returned no app code. Please try generating again.");
       return text;
     }
     if (response.stop_reason !== "max_tokens") {

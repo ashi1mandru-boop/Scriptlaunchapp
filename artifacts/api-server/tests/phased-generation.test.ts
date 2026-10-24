@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
-import { assembleHtmlFiles, generateInPhases } from "../src/lib/apps-script/phased-generation";
+import { assembleHtmlFiles, generateInPhases, type PhaseCheckpoint } from "../src/lib/apps-script/phased-generation";
 
 const plan = {
   title: "Equipment",
@@ -23,6 +23,60 @@ const sources = [
   "<style>body{color:navy}</style>",
   "<script>function load(){return 17}load();</script>",
 ];
+
+test("a timed-out file resumes in smaller sections without rewriting the plan or completed files", async () => {
+  let disk: PhaseCheckpoint = { files: [], chunks: {} };
+  let interrupted = false;
+  const calls: string[] = [];
+  const first = { state: structuredClone(disk), save: async () => { disk = structuredClone(first.state); } };
+  await assert.rejects(generateInPhases("Build complete equipment CRUD.", async (_system, messages) => {
+    const prompt = String(messages[0].content);
+    if (!prompt.includes("ASSIGNED FILE:")) { calls.push("plan"); return response(plan); }
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    calls.push(assigned.name);
+    if (assigned.name === "Client") { interrupted = true; throw new DOMException("Provider timed out", "TimeoutError"); }
+    return response(sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  }, undefined, undefined, true, first), /timed out/);
+  assert.ok(interrupted);
+  assert.deepEqual(disk.files.map(file => file.name), ["Code", "Index", "Styles"]);
+  assert.equal(disk.chunks["file:Client"].small, true);
+  const second = { state: structuredClone(disk), save: async () => { disk = structuredClone(second.state); } };
+  let sections = 0;
+  const app = await generateInPhases("Build complete equipment CRUD.", async (system, messages, tokens) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) { calls.push("guide"); return response({ guideSteps: plan.guideSteps }); }
+    assert.match(system, /RECOVERY MODE/);
+    assert.equal(tokens, 2048);
+    calls.push("Client-section");
+    if (sections++ === 0) return response("<script>function load(){return 17}\nSCRIPTLAUNCH_MORE");
+    assert.ok(messages.some(message => message.role === "assistant" && String(message.content).includes("function load")));
+    return response("load();</script>\nSCRIPTLAUNCH_DONE");
+  }, undefined, undefined, true, second);
+  assert.deepEqual(calls, ["plan", "Code", "Index", "Styles", "Client", "Client-section", "Client-section", "guide"]);
+  assert.match(app.files.find(file => file.name === "Index")!.source, /load\(\);<\/script>/);
+  assert.ok(!app.files.some(file => /SCRIPTLAUNCH_(MORE|DONE)/.test(file.source)));
+});
+
+test("a help timeout keeps every source file and requests only help on recovery", async () => {
+  let disk: PhaseCheckpoint = { files: [], chunks: {} };
+  const checkpoint = { state: disk, save: async () => { disk = structuredClone(checkpoint.state); } };
+  await assert.rejects(generateInPhases("Build complete equipment CRUD.", async (_system, messages) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) throw new DOMException("Help timed out", "TimeoutError");
+    if (!prompt.includes("ASSIGNED FILE:")) return response(plan);
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    return response(sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  }, undefined, undefined, true, checkpoint), /Help timed out/);
+  assert.equal(disk.files.length, 4);
+  let calls = 0;
+  const resumed = { state: structuredClone(disk), save: async () => {} };
+  await generateInPhases("Build complete equipment CRUD.", async (_system, messages) => {
+    calls++;
+    assert.ok(String(messages[0].content).startsWith("FINAL GUIDE"));
+    return response({ guideSteps: plan.guideSteps });
+  }, undefined, undefined, true, resumed);
+  assert.equal(calls, 1);
+});
 
 test("unsafe public storage is repaired once before dependent files and final help", async () => {
   let repaired = false;

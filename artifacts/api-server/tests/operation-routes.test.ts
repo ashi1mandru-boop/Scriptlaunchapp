@@ -81,7 +81,7 @@ test("AI authorization failure is a safe 503, not a Google-login 401 or generic 
     assert.equal(first.status, 503);
     const error = await first.json();
     assert.equal(error.code, "ai_authorization_unavailable");
-    assert.match(error.error, /Gemini.*authorization.*description and files are unchanged/);
+    assert.match(error.error, /Antigravity.*authorization.*description and files are unchanged/);
     assert.ok(!JSON.stringify(error).includes("internal-provider-response"));
     assert.equal(first.headers.get("Retry-After"), "60");
     const second = await call();

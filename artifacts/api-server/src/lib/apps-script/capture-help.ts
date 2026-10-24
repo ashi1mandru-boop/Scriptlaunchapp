@@ -230,8 +230,10 @@ export function attachScreenshotHelp(app: GeneratedApp, steps: CaptureStep[], ca
       };
     } catch (error) {
       if (!timedOut && error instanceof CapturePlanError) throw error;
-      throw new Error(timedOut ? "Help screenshot capture timed out. Try a simpler app interface." :
+      const failure = new Error(timedOut ? "Help screenshot capture timed out. The saved app source can be reused for recovery." :
         `Help screenshot capture failed: ${error instanceof Error ? error.message : "browser error"}`);
+      if (timedOut) failure.name = "TimeoutError";
+      throw failure;
     } finally {
       clearTimeout(deadline);
       options.signal?.removeEventListener("abort", abortCapture);

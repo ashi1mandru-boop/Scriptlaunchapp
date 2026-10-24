@@ -78,7 +78,7 @@ class AntigravityMessages {
     const budget = Buffer.byteLength(request.system + JSON.stringify(input), "utf8") + request.max_tokens + 4096;
     const release = await this.gate.acquire(Math.ceil(budget * 1.05), options?.signal, this.onRetry);
     try {
-      const signal = options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(300000)]) : AbortSignal.timeout(300000);
+      const signal = options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(150000)]) : AbortSignal.timeout(150000);
       const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey }, signal,
         body: JSON.stringify({

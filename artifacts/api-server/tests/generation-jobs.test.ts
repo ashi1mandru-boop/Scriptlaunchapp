@@ -6,7 +6,7 @@ import { google } from "googleapis";
 import express from "express";
 import router from "../src/routes/apps-script";
 import { OAUTH_SCOPES } from "../src/lib/apps-script/constants";
-import { beginGenerationSave, failGenerationJob, generationProgress, latestGenerationJob, startGenerationJob } from "../src/lib/apps-script/generation-jobs";
+import { beginGenerationSave, failGenerationJob, generationProgress, initializeGenerationRecovery, latestGenerationJob, startGenerationJob } from "../src/lib/apps-script/generation-jobs";
 
 delete process.env.MONGODB_URI;
 process.env.GOOGLE_OAUTH_CLIENT_ID = "job-test-client";
@@ -125,4 +125,37 @@ test("partial previews are owned job progress, never saved review drafts; failur
   await failGenerationJob("preview-owner", job.id, 502, "Provider temporarily unavailable.");
   assert.deepEqual((await latestGenerationJob("preview-owner", job.id))?.preview, preview);
   assert.equal((await latestGenerationJob("preview-owner", job.id))?.draft, undefined);
+});
+
+test("the HTTP resume path reuses the same job and immutable saved brief, not newly submitted requirements", async () => {
+  const owner = "http-resume-owner";
+  const { job } = await startGenerationJob(owner, "generation");
+  await initializeGenerationRecovery(owner, job.id, {
+    description: "Original immutable inventory requirements.", references: "Original reference facts.", slices: 4,
+    checkpoint: { phases: { files: [], chunks: {} } },
+  });
+  await failGenerationJob(owner, job.id, 504, "Provider unavailable; checkpoint saved", "generation_recoverable");
+  let actualPrompt = "";
+  messages.create = async (request: { messages: { content: string }[] }) => {
+    actualPrompt = request.messages[0].content;
+    return { content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn" };
+  };
+  const app = express();
+  app.use((req, _res, next) => { req.log = { warn: () => {} } as typeof req.log; next(); });
+  app.use("/api", router);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  try {
+    const body = new FormData();
+    body.append("description", "Changed requirements must NOT replace saved input.");
+    body.append("requestId", job.id);
+    const response = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/apps-script/jobs/generate`,
+      { method: "POST", headers: { Authorization: `Bearer ${owner}` }, body });
+    assert.equal(response.status, 202);
+    assert.equal((await response.json()).id, job.id);
+    for (let i = 0; !actualPrompt && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.match(actualPrompt, /Original immutable inventory requirements/);
+    assert.match(actualPrompt, /Original reference facts/);
+    assert.ok(!actualPrompt.includes("Changed requirements"));
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });

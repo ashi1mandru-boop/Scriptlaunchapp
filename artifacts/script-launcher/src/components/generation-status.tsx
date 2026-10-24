@@ -9,6 +9,8 @@ interface GenerationStatusProps {
   notificationsEnabled: boolean;
   onEnableNotifications: () => void;
   onDismiss: () => void;
+  onResume: () => void;
+  canResume: boolean;
 }
 
 function formatElapsed(ms: number) {
@@ -35,7 +37,7 @@ function humanStage(stage: string) {
   return stage.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
-export function GenerationStatus({ job, connecting, connectionLost, notificationsEnabled, onEnableNotifications, onDismiss }: GenerationStatusProps) {
+export function GenerationStatus({ job, connecting, connectionLost, notificationsEnabled, onEnableNotifications, onDismiss, onResume, canResume }: GenerationStatusProps) {
   const running = job?.state === 'running';
   const elapsed = useElapsed(job?.startedAt, !!running);
 
@@ -67,13 +69,24 @@ export function GenerationStatus({ job, connecting, connectionLost, notification
       tone = 'border-[#e7c2b6] bg-[#fff3ec]';
       iconWrap = 'bg-[#f9e0d4] text-[#8b4e3d]';
       icon = <CircleAlert size={15} />;
-      title = `${noun} failed`;
+      title = job.errorCode === 'generation_recoverable' ? 'Build paused — completed work saved' : `${noun} failed`;
       body = job.message;
     }
   }
 
+  const resumable = job?.state === 'failed' && (job.errorCode === 'generation_recoverable' ||
+    job.errorCode === 'operation_timeout' && !!job.preview?.files.length && !isPrep);
   return (
     <section data-testid="panel-generation-status" className={`rounded-[20px] border p-4 sm:p-5 ${tone}`}>
+      {resumable && <button type="button" data-testid="button-resume-build" onClick={onResume} disabled={!canResume}
+        className="mb-3 rounded-lg bg-[#315c45] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+        Resume saved build — keep completed files
+      </button>}
+      {resumable && <p className="mb-3 text-xs leading-5 text-[#62766c]">
+        {job?.errorCode === 'operation_timeout'
+          ? 'For this older build, keep the original brief and reference files selected. Recovery reuses completed modules and rebuilds the page shell.'
+          : 'Recovery checkpoints are kept for 30 days in connected project storage. API keys do not need to be regenerated.'}
+      </p>}
       <div className="flex items-start gap-3">
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${iconWrap}`} aria-hidden="true">{icon}</span>
         <div className="min-w-0 flex-1" role="status" aria-live="polite" aria-atomic="true">

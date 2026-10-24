@@ -13,7 +13,7 @@ interface AppPreviewProps {
 
 export interface LivePreviewSnapshot { title: string; files: AppsScriptSource[]; completedFiles: number; totalFiles: number }
 export interface LiveBuild {
-  phase: 'connecting' | 'running' | 'failed';
+  phase: 'connecting' | 'running' | 'failed' | 'paused';
   stage?: string;
   message?: string;
   startedAt?: string;
@@ -36,7 +36,7 @@ export function AppPreview(props: AppPreviewProps) {
   const snapFiles = live?.preview?.files;
   const liveFiles = useMemo(() => (snapFiles && snapFiles.some((f) => f.type === 'HTML' && /^index$/i.test(f.name.replace(/\.html$/i, ''))) ? snapFiles : null), [snapFiles]);
   const files = live ? liveFiles : props.files;
-  const label = live ? `${live.preview?.title || 'New app'} · ${live.phase === 'failed' ? 'build failed, partial' : 'building, unvalidated'}` : props.label;
+  const label = live ? `${live.preview?.title || 'New app'} · ${live.phase === 'paused' ? 'build paused, checkpoint saved' : live.phase === 'failed' ? 'build failed, partial' : 'building, unvalidated'}` : props.label;
   const loading = live ? false : props.loading;
   const deployedUrl = live ? undefined : props.deployedUrl;
   const [width, setWidth] = useState<'desktop' | 'mobile'>('desktop');
@@ -48,6 +48,7 @@ export function AppPreview(props: AppPreviewProps) {
   const done = live?.preview?.completedFiles ?? 0;
   const total = live?.preview?.totalFiles ?? 0;
   const failed = live?.phase === 'failed';
+  const paused = live?.phase === 'paused';
 
   return (
     <section data-testid="panel-app-preview" className="flex h-full min-h-[520px] flex-col overflow-hidden rounded-[22px] border border-[#ded9ce] bg-[#ebe7dc] shadow-[0_16px_60px_-38px_rgba(30,62,48,.32)]">
@@ -65,9 +66,9 @@ export function AppPreview(props: AppPreviewProps) {
       {live && (
         <div data-testid="status-live-build" role="status" aria-live="polite" className={`border-b px-4 py-3 ${failed ? 'border-[#e8c8bb] bg-[#fff1ea]' : 'border-[#ddd8cc] bg-[#f7f3ea]'}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {failed ? <CircleAlert size={15} className="text-[#bd654e]" /> : <LoaderCircle size={15} className="animate-spin text-[#245c4b]" />}
+            {failed || paused ? <CircleAlert size={15} className="text-[#bd654e]" /> : <LoaderCircle size={15} className="animate-spin text-[#245c4b]" />}
             <span data-testid="text-live-stage" className={`font-[Manrope] text-[13px] font-bold tracking-[-.02em] ${failed ? 'text-[#8b4e3d]' : 'text-[#245c4b]'}`}>
-              {live.phase === 'connecting' ? 'Connecting to the build' : failed ? 'Build failed' : live.stage ? human(live.stage) : 'Building'}
+              {live.phase === 'connecting' ? 'Connecting to the build' : paused ? 'Build paused — completed work saved' : failed ? 'Build failed' : live.stage ? human(live.stage) : 'Building'}
             </span>
             {elapsed && <span data-testid="text-live-elapsed" className="font-mono text-[10px] text-[#6d7f74]">{elapsed}</span>}
             {total > 0 && <span data-testid="text-live-files" className="ml-auto font-mono text-[10px] text-[#557062]">{done} of {total} files written</span>}
@@ -93,9 +94,9 @@ export function AppPreview(props: AppPreviewProps) {
           </div>
         ) : live && !files ? (
           <div data-testid="status-live-waiting" className="m-auto max-w-[340px] text-center">
-            <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-dashed border-[#b9b5a6] text-[#7f8f84]">{failed ? <CircleAlert size={20} /> : <LoaderCircle size={20} className="animate-spin" />}</span>
-            <p className="font-[Manrope] text-[16px] font-bold tracking-[-.03em] text-[#2b4a3d]">{failed ? 'No page was finished before the failure' : live.phase === 'connecting' ? 'Waiting for the build to report in' : 'The page has not been written yet'}</p>
-            <p className="mt-1.5 text-[12px] leading-5 text-[#748479]">{failed ? 'Nothing from this attempt was saved as a draft.' : 'The real app appears here as soon as its main page file is complete. Nothing shown is simulated.'}</p>
+            <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-dashed border-[#b9b5a6] text-[#7f8f84]">{failed || paused ? <CircleAlert size={20} /> : <LoaderCircle size={20} className="animate-spin" />}</span>
+            <p className="font-[Manrope] text-[16px] font-bold tracking-[-.03em] text-[#2b4a3d]">{paused ? 'Build checkpoint saved' : failed ? 'No page was finished before the failure' : live.phase === 'connecting' ? 'Waiting for the build to report in' : 'The page has not been written yet'}</p>
+            <p className="mt-1.5 text-[12px] leading-5 text-[#748479]">{paused ? 'Resume the saved build to continue. Completed modules will be reused.' : failed ? 'Nothing from this attempt was saved as a draft.' : 'The real app appears here as soon as its main page file is complete. Nothing shown is simulated.'}</p>
           </div>
         ) : !files ? (
           <div data-testid="status-preview-empty" className="m-auto max-w-[320px] text-center">
@@ -118,7 +119,7 @@ export function AppPreview(props: AppPreviewProps) {
             />
             {live ? (
               <p data-testid="text-live-preview-notice" className={`mt-2 text-[10px] leading-4 ${failed ? 'text-[#8b4e3d]' : 'text-[#6f7f74]'}`}>
-                {failed ? 'Partial files from a failed build. This is not a draft and cannot be reviewed or deployed.' : 'In-progress snapshot, not yet validated. It may refresh and reset as more files arrive.'} Only on-page controls work here; Google-backed actions are unavailable and nothing is read or written.
+                {paused ? 'Completed work is checkpointed for resume. This partial preview cannot be deployed until the remaining checks pass.' : failed ? 'Partial files from a failed build. This is not a draft and cannot be reviewed or deployed.' : 'In-progress snapshot, not yet validated. It may refresh and reset as more files arrive.'} Only on-page controls work here; Google-backed actions are unavailable and nothing is read or written.
               </p>
             ) : <p data-testid="text-preview-notice" className="mt-2 text-[10px] leading-4 text-[#6f7f74]">
               Preview only, Google-backed actions run after deployment. Server calls fail safely here{built.removedScriptlets > 0 ? `; ${built.removedScriptlets} server template tag${built.removedScriptlets === 1 ? ' was' : 's were'} removed` : ''}.

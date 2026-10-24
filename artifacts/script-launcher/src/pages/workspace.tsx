@@ -271,16 +271,18 @@ export default function Workspace() {
     generateRequirements();
   }
 
-  function generateRequirements() {
-    if (!canGenerate) return;
-    if (prepared && (preparationExpired || Date.parse(prepared.expiresAt) <= Date.now() ||
+  function generateRequirements(resumeId?: string) {
+    const savedResume = !!resumeId && tracker.job?.errorCode === 'generation_recoverable';
+    if (savedResume ? !token || busy : !canGenerate) return;
+    if (!savedResume && prepared && (preparationExpired || Date.parse(prepared.expiresAt) <= Date.now() ||
         confirmedDescription.trim().length < 10 || confirmedDescription.length > maxChars ||
         prepared.fixedTokenUpperBound + new TextEncoder().encode(confirmedDescription).length > prepared.inputProcessing.inputTokenBudget)) return;
     setFileError(''); setNotice(null); setApproved(false); deploy.reset();
     const projectId = selectedId;
     const updateFields = projectId && viewVersion && latestVersion ? { projectId, baseVersion: viewVersion, expectedVersion: latestVersion } : {};
-    const requestId = tracker.start();
-    generate.mutate({ data: { requestId, description, ...(prepared ? { preparationToken: prepared.preparationToken, confirmedDescription } : files.length ? { files } : {}), ...updateFields } }, {
+    const requestId = tracker.start(resumeId);
+    generate.mutate({ data: savedResume ? { requestId, description: 'Resume the original saved build without changing its requirements.' }
+      : { requestId, description, ...(prepared ? { preparationToken: prepared.preparationToken, confirmedDescription } : files.length ? { files } : {}), ...updateFields } }, {
       onSuccess: (result) => {
         tracker.acceptJob(result);
         generate.reset();
@@ -353,7 +355,7 @@ export default function Workspace() {
   const snapshot = tj?.preview ?? null;
   const live: LiveBuild | null = draft ? null
     : tj && tj.kind === 'generation' && tj.state === 'running' ? { phase: 'running', stage: tj.stage, message: tj.message, startedAt: tj.startedAt, preview: snapshot }
-    : tj && tj.kind === 'generation' && tj.state === 'failed' ? { phase: 'failed', stage: tj.stage, message: tj.message, startedAt: tj.startedAt, preview: snapshot }
+    : tj && tj.kind === 'generation' && tj.state === 'failed' ? { phase: tj.errorCode === 'generation_recoverable' ? 'paused' : 'failed', stage: tj.stage, message: tj.message, startedAt: tj.startedAt, preview: snapshot }
     : !tj && tracker.busy ? { phase: 'connecting', message: 'Confirming the build has started. Your brief is unchanged.' }
     : null;
   const actionError = generate.error || prepare.error || deploy.error || review.error;
@@ -501,6 +503,8 @@ export default function Workspace() {
               <div className="border-t border-[#e9e4d9] bg-[#f8f6ef] px-5 py-5">
                 <div className="mb-4">
                   <GenerationStatus job={tracker.job} connecting={tracker.connecting} connectionLost={tracker.connectionLost}
+                    onResume={() => { if (tracker.job) generateRequirements(tracker.job.id); }}
+                    canResume={tracker.job?.errorCode === 'generation_recoverable' ? !!token && !busy : canGenerate}
                     notificationsEnabled={tracker.notificationsEnabled} onEnableNotifications={tracker.enableNotifications} onDismiss={tracker.dismiss} />
                   {tracker.startMessage && <p role="status" className="mt-3 text-[12px] leading-5 text-[#546c61]">{tracker.startMessage}</p>}
                 </div>
