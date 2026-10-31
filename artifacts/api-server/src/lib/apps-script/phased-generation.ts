@@ -4,6 +4,7 @@ import { collectGenerationResponse } from "./generation-response";
 import { GENERATION_CODE_RULES, GENERATION_GUIDE_RULES } from "./generation-prompt";
 import { publicStorageViolations } from "./source-policy";
 import { compactContinuation, GenerationContextError, referenceSource, sourceSyntaxError } from "./generation-context";
+import { recoverSourceBudget, sourceBudgetFits, MODULE_LIMIT, type SourceBudgetCheckpoint } from "./source-budget";
 
 type Request = (system: string, messages: MessageParam[], outputTokens?: number) => Promise<Pick<Message, "content" | "stop_reason">>;
 type AppFile = { name: string; type: "SERVER_JS" | "HTML"; source: string };
@@ -20,17 +21,17 @@ export interface PhaseCheckpoint {
   chunks: Record<string, { text: string; responses: number; small?: boolean }>;
   repairs?: Record<string, number>;
   lastError?: string;
+  sourceBudget?: SourceBudgetCheckpoint;
 }
 export function recoverableGenerationError(error: unknown) {
   return error instanceof Error && (["TimeoutError", "TypeError"].includes(error.name) ||
     /generation phase returned invalid JSON|final help phase returned invalid|generation plan (?:is|contains|exceeded)|invalid or circular HTML include|Antigravity returned no app code|did not finish generating|generated .+ (?:script contains a syntax error|client script contains a syntax error)|phase returned an incomplete/i.test(error.message) ||
-    ("code" in error && ["operation_timeout", "generation_context", "generation_repair"].includes(String(error.code))) ||
+    ("code" in error && ["operation_timeout", "generation_context", "generation_repair", "generation_source_budget"].includes(String(error.code))) ||
     ("status" in error && [408, 429, 500, 502, 503, 504].includes(Number(error.status)) &&
       !("dailyQuota" in error && error.dailyQuota)));
 }
 const MAX_PLAN_BYTES = 12000;
 const MAX_PHASE_INPUT_BYTES = 80000;
-const MAX_BUNDLE_CHARACTERS = 300000;
 
 function parse(text: string): unknown {
   try { return JSON.parse(text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim()); }
@@ -114,7 +115,7 @@ export async function generateInPhases(brief: string, request: Request, signal?:
     }
   }
   const layoutRules = `Split the app into small, coherent files so each file fits comfortably within its bounded phase token budget (aim below 4,000 output tokens).
-Use 2 to 7 files, including Code (SERVER_JS) and Index (HTML). Put styles and client features in separate HTML fragments containing complete <style> or <script> blocks. Index references them using ONLY literal <!-- sl:include:FileName --> markers, which the orchestrator expands before deployment. Do not use Apps Script templates or external scripts. Server files share global functions.
+Use 2 to ${MODULE_LIMIT} small files, including Code (SERVER_JS) and Index (HTML). Aim below 20,000 source characters per module and 120,000 across the raw modules. The deployed budget also counts fragment code expanded into Index, so splitting alone is not a size reduction. Share logic rather than repeating large implementations. Put styles and client features in separate HTML fragments containing complete <style> or <script> blocks. Index references them using ONLY literal <!-- sl:include:FileName --> markers, which the orchestrator expands before deployment. Do not use Apps Script templates or external scripts. Server files share global functions.
 Specify exact server function signatures, record fields, DOM IDs, client globals, initialization order, and dependencies in contracts. Every requirement must have a responsible file; preserve roles, exact values, validation and CRUD behavior. Separate client modules must use these exact contracts and avoid duplicate globals. Do not reduce scope to fit one response.`;
   const planSystem = `You plan complete, working Google Apps Script web apps.
 ${GENERATION_CODE_RULES}
@@ -132,7 +133,7 @@ You MUST include these exact files in the plan, preserving their responsibilitie
   if (!raw || typeof raw !== "object" || Buffer.byteLength(JSON.stringify(raw), "utf8") > MAX_PLAN_BYTES) throw new Error("The generation plan exceeded its budget or was invalid. Nothing was deployed.");
   const plan = raw as Plan;
   if (typeof plan.title !== "string" || typeof plan.contracts !== "string" || !plan.contracts.trim() ||
-      !Array.isArray(plan.files) || plan.files.length < 2 || plan.files.length > 7) throw new Error("The generation plan is incomplete. Nothing was deployed.");
+      !Array.isArray(plan.files) || plan.files.length < 2 || plan.files.length > MODULE_LIMIT) throw new Error("The generation plan is incomplete. Nothing was deployed.");
   const names = new Set<string>();
   for (const file of plan.files) {
     if (!file || typeof file.name !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,60}$/.test(file.name) ||
@@ -152,7 +153,6 @@ You MUST include these exact files in the plan, preserving their responsibilitie
     await recovery.save();
   }
   const files: AppFile[] = recovery?.state.files ?? [];
-  let size = files.reduce((sum, file) => sum + file.source.length, 0);
   const orderedFiles = [...plan.files].sort((a, b) => {
     const rank = (file: Plan["files"][number]) => file.type === "SERVER_JS" ? 0 : file.name === "Index" ? 1 : 2;
     return rank(a) - rank(b);
@@ -223,9 +223,7 @@ ${source}`, "source", `repair:${file.name}`)).replace(/^```[A-Za-z]*\s*\n?/, "")
         }
       }
     }
-    if (!source.trim() || source.length > 150000) throw new Error(`The ${file.name} phase returned an incomplete or oversized file.`);
-    size += source.length;
-    if (size > MAX_BUNDLE_CHARACTERS) throw new Error("The assembled app exceeded its safe source budget. Nothing was deployed.");
+    if (!source.trim() || (!recovery && source.length > 150000)) throw new Error(`The ${file.name} phase returned an incomplete or oversized file.`);
     signal?.throwIfAborted();
     files.push({ name: file.name, type: file.type, source });
     // Keep planned include/initialization order even when independent fragments
@@ -256,8 +254,15 @@ ${source}`, "source", `repair:${file.name}`)).replace(/^```[A-Za-z]*\s*\n?/, "")
   const failure = outcomes.find(outcome => outcome.status === "rejected");
   if (failure?.status === "rejected") throw failure.reason;
   signal?.throwIfAborted();
-  const assembled = assembleHtmlFiles(files);
-  if (assembled.reduce((sum, file) => sum + file.source.length, 0) > MAX_BUNDLE_CHARACTERS) throw new Error("The assembled app exceeded its safe source budget. Nothing was deployed.");
+  const optimized = sourceBudgetFits(files, assembleHtmlFiles) ? files : await recoverSourceBudget({
+    files, brief, plan, publicStorage, assemble: assembleHtmlFiles, signal,
+    checkpoint: recovery?.state.sourceBudget, phase,
+    save: async checkpoint => { if (recovery) { recovery.state.sourceBudget = checkpoint; await recovery.save(); } },
+    report: async (message, candidates) => report("optimizing", message, candidates ? {
+      title: plan.title, files: assembleHtmlFiles(candidates), completedFiles: candidates.length, totalFiles: candidates.length,
+    } : undefined),
+  });
+  const assembled = assembleHtmlFiles(optimized);
   await report("help", "Writing help against the completed app interface.");
   const guide = recovery?.state.guideSteps ? { guideSteps: recovery.state.guideSteps } : parse(await phase(`You write screenshot help for an already completed Google Apps Script app.
 ${GENERATION_GUIDE_RULES}

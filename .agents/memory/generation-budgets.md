@@ -38,3 +38,9 @@ Budget reference context separately from requirements and generated output. Larg
 **Why:** A later live build failed its input-context budget after finishing Code and Index despite already using per-file generation. Repeating complete interfaces and accumulated output made subsequent calls larger than the phase budget. The user repeated the requirement to repair errors with Gemini and resume only unfinished work.
 
 **How to apply:** Never silently truncate requirements to make reference code fit. Feed bounded validation diagnostics and the failed source/response back to the chosen agent for repair; keep unrelated completed files unchanged and all safety checks active. Transient errors and repairable validation errors differ from authorization, unsupported integrations and daily quotas, which cannot honestly be promised to self-repair.
+
+Handle future source-budget generation errors by returning the error to the LLM, splitting into smaller modules and simplifying code while keeping previous work and changes intact. Do not apply this instruction to existing setups.
+
+**Why:** The user repeated this requirement after all generated files finished but their assembled source exceeded the safe source budget. They explicitly limited these instructions to future generation quota errors, not existing setups.
+
+**How to apply:** Keep original completed source checkpoints separate from optimization candidates, preserve requested features and interfaces, and validate the final expanded bundle, not just individual fragments. Splitting alone cannot fix an aggregate-size limit. Do not bulk-rewrite saved versions, auto-repair deployed apps, or restart historical failures under this policy.

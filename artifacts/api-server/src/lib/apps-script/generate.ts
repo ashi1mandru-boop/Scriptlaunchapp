@@ -5,6 +5,7 @@ import { confirmGenerationInput, prepareGenerationInput, type InputProcessing, t
 import { attachHelpWithRecovery, GUIDE_REPAIR_SYSTEM } from "./guide-recovery";
 import { attachScreenshotHelp } from "./capture-help";
 import { generateInPhases, type GenerationProgress, type PhaseCheckpoint } from "./phased-generation";
+import { MODULE_LIMIT } from "./source-budget";
 import type { InputPreparation } from "./prepare-compact-input";
 import { attachManageProject, projectSourceContext } from "./project-context";
 import { attachSheetStorage, hasEditablePublicSheet, isPublicApp, PUBLIC_MANIFEST } from "./sheet-storage";
@@ -88,11 +89,10 @@ export async function generateApp(description: string, references: string, proje
   await progress?.("validating", "Checking the generated source and Google Apps Script entry points.");
   if (!data || typeof data !== "object") throw new Error("Antigravity returned an invalid app.");
   const candidate = data;
-  if (typeof candidate.title !== "string" || !Array.isArray(candidate.files) || candidate.files.length < 2 || candidate.files.length > 8) {
+  if (typeof candidate.title !== "string" || !Array.isArray(candidate.files) || candidate.files.length < 2 || candidate.files.length > MODULE_LIMIT) {
     throw new Error("Antigravity returned an incomplete app.");
   }
   const names = new Set<string>();
-  if (useSheets && candidate.files.length > 7) throw new Error("The app must leave room for its reviewed Google Sheets storage helper.");
   const files = candidate.files.map((file: unknown): GeneratedApp["files"][number] => {
     if (!file || typeof file !== "object") throw new Error("Invalid generated file.");
     const item = file as Record<string, unknown>;

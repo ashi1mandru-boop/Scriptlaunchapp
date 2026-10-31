@@ -269,7 +269,7 @@ export const reviewProjectVersionResponseFilesItemNameMax = 61;
 export const reviewProjectVersionResponseFilesItemSourceMax = 1000000;
 
 export const reviewProjectVersionResponseFilesMin = 3;
-export const reviewProjectVersionResponseFilesMax = 9;
+export const reviewProjectVersionResponseFilesMax = 18;
 
 export const reviewProjectVersionResponseReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 
@@ -448,7 +448,7 @@ export const getAppsScriptJobResponseJobOneDraftFilesItemNameMax = 61;
 export const getAppsScriptJobResponseJobOneDraftFilesItemSourceMax = 1000000;
 
 export const getAppsScriptJobResponseJobOneDraftFilesMin = 3;
-export const getAppsScriptJobResponseJobOneDraftFilesMax = 9;
+export const getAppsScriptJobResponseJobOneDraftFilesMax = 18;
 
 export const getAppsScriptJobResponseJobOneDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 export const getAppsScriptJobResponseJobOnePreparedPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
@@ -626,7 +626,7 @@ export const startAppsScriptGenerationResponseDraftFilesItemNameMax = 61;
 export const startAppsScriptGenerationResponseDraftFilesItemSourceMax = 1000000;
 
 export const startAppsScriptGenerationResponseDraftFilesMin = 3;
-export const startAppsScriptGenerationResponseDraftFilesMax = 9;
+export const startAppsScriptGenerationResponseDraftFilesMax = 18;
 
 export const startAppsScriptGenerationResponseDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 export const startAppsScriptGenerationResponsePreparedPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
@@ -795,7 +795,7 @@ export const startAppsScriptPreparationResponseDraftFilesItemNameMax = 61;
 export const startAppsScriptPreparationResponseDraftFilesItemSourceMax = 1000000;
 
 export const startAppsScriptPreparationResponseDraftFilesMin = 3;
-export const startAppsScriptPreparationResponseDraftFilesMax = 9;
+export const startAppsScriptPreparationResponseDraftFilesMax = 18;
 
 export const startAppsScriptPreparationResponseDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 export const startAppsScriptPreparationResponsePreparedPreparationTokenRegExp = new RegExp('^[a-f0-9]{64}$');
@@ -972,7 +972,7 @@ export const generateAppsScriptResponseFilesItemNameMax = 61;
 export const generateAppsScriptResponseFilesItemSourceMax = 1000000;
 
 export const generateAppsScriptResponseFilesMin = 3;
-export const generateAppsScriptResponseFilesMax = 9;
+export const generateAppsScriptResponseFilesMax = 18;
 
 export const generateAppsScriptResponseReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 
@@ -1056,7 +1056,7 @@ export const deployAppsScriptBodyDraftFilesItemNameMax = 61;
 export const deployAppsScriptBodyDraftFilesItemSourceMax = 1000000;
 
 export const deployAppsScriptBodyDraftFilesMin = 3;
-export const deployAppsScriptBodyDraftFilesMax = 9;
+export const deployAppsScriptBodyDraftFilesMax = 18;
 
 export const deployAppsScriptBodyDraftReviewTokenRegExp = new RegExp('^[a-f0-9]{64}$');
 

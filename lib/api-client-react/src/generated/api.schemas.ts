@@ -175,7 +175,7 @@ export interface AppsScriptDraft {
   title: string;
   /**
      * @minItems 3
-     * @maxItems 9
+     * @maxItems 18
      */
   files: AppsScriptSource[];
   capabilities: AppsScriptCapability[];

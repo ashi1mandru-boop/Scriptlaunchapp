@@ -92,7 +92,8 @@ export async function runRecoverableGeneration(owner: string, id: string, existi
         }
         await workerUpdate(owner, id, worker, { recovery: structuredClone(recovery), stage: "recovering",
           message: `Continuing your saved build automatically (${recovery.slices} recovery window${recovery.slices === 1 ? "" : "s"} used). Completed files are kept; unfinished files use smaller sections.` });
-        if (recovery.slices === MAX_SLICES || error instanceof Error && "code" in error && error.code === "generation_repair") throw error;
+        if (recovery.slices === MAX_SLICES || error instanceof Error && "code" in error &&
+          ["generation_repair", "generation_source_budget"].includes(String(error.code))) throw error;
       }
     }
     if (!app) throw new OperationError(504, "operation_timeout", "The build needs another recovery window.");

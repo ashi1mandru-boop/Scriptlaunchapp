@@ -112,7 +112,10 @@ export async function startGenerationJob(owner: string, kind: AppsScriptJob["kin
       const changes = { active: true, state: "running" as const, stage: "recovering",
         message: "Resuming your saved build. Completed files will be reused.",
         ...(existing.recovery ? { recovery: { ...existing.recovery, slices: 0,
-          checkpoint: { ...existing.recovery.checkpoint, phases: { ...existing.recovery.checkpoint.phases, repairs: {} } } } } : {}), leaseUntil: new Date(0),
+          checkpoint: { ...existing.recovery.checkpoint, phases: { ...existing.recovery.checkpoint.phases, repairs: {},
+            ...(existing.recovery.checkpoint.phases.sourceBudget ? { sourceBudget: {
+              ...existing.recovery.checkpoint.phases.sourceBudget, passes: 0, pending: undefined,
+            } } : {}) } } } } : {}), leaseUntil: new Date(0),
         deadlineAt: new Date(Date.now() + COMPUTE_MS), updatedAt: new Date() };
       let revived = false;
       if (jobs) revived = (await jobs.updateOne({ _id: existing.id, owner: key, active: false }, { $set: changes })).matchedCount > 0;
