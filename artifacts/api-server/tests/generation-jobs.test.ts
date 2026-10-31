@@ -28,7 +28,7 @@ test("background routes acknowledge promptly, reconnect without duplicate AI, is
   let providerCalls = 0;
   messages.create = async () => {
     providerCalls++;
-    await new Promise<void>(resolve => { release = resolve; });
+    if (providerCalls === 1) await new Promise<void>(resolve => { release = resolve; });
     return { content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn" };
   };
   const headers = { Authorization: "Bearer job-owner" };
@@ -66,7 +66,7 @@ test("background routes acknowledge promptly, reconnect without duplicate AI, is
     assert.equal((await poll(job.id)).state, "failed", "Connection loss must not discard a finished outcome");
     const duplicate = await start("/generate", job.id);
     assert.equal((await duplicate.json()).id, job.id);
-    assert.equal(providerCalls, 1, "Replaying a request ID must not re-run generation");
+    assert.equal(providerCalls, 12, "Replaying a terminal request ID must not re-run its bounded JSON repair/recovery attempts");
     const preparedResponse = await start("/prepare");
     const preparation = await preparedResponse.json();
     let ready;
@@ -78,7 +78,7 @@ test("background routes acknowledge promptly, reconnect without duplicate AI, is
     assert.equal(ready.state, "completed");
     assert.equal(ready.prepared.description, "Build a small inventory tool.");
     assert.ok(ready.prepared.preparationToken);
-    assert.equal(providerCalls, 1, "Small-brief preparation should not require another AI call");
+    assert.equal(providerCalls, 12, "Small-brief preparation should not require another AI call");
   } finally {
     release?.();
     await new Promise<void>(resolve => server.close(() => resolve()));
@@ -148,6 +148,7 @@ test("the HTTP resume path reuses the same job and immutable saved brief, not ne
   try {
     const body = new FormData();
     body.append("description", "Changed requirements must NOT replace saved input.");
+    body.append("resume", "true");
     body.append("requestId", job.id);
     const response = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/apps-script/jobs/generate`,
       { method: "POST", headers: { Authorization: `Bearer ${owner}` }, body });

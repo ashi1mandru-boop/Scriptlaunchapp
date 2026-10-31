@@ -94,6 +94,12 @@ export const test = base.extend<{ api: ApprovalApi }>({
       if (url.pathname.startsWith('/api/')) {
         const key = `${request.method()} ${url.pathname}`;
         switch (key) {
+          case 'GET /api/apps-script/session':
+            return route.fulfill({ json: { connected: (request.headers().cookie ?? '').includes('scriptlaunch_google=') } });
+          case 'POST /api/apps-script/session':
+            return route.fulfill({ headers: { 'Set-Cookie': `scriptlaunch_google=${'s'.repeat(43)}; Path=/api; HttpOnly; SameSite=Lax` }, json: { connected: true } });
+          case 'DELETE /api/apps-script/session':
+            return route.fulfill({ headers: { 'Set-Cookie': 'scriptlaunch_google=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0' }, json: { connected: false } });
           case 'GET /api/apps-script/jobs':
             return route.fulfill({ json: { job: api.job ?? null } });
           case 'GET /api/healthz':

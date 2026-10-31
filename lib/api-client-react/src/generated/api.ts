@@ -30,8 +30,12 @@ import type {
   AppsScriptJobStatus,
   AppsScriptPreparationInput,
   AppsScriptPreparedRequirements,
+  CreateAppsScriptSession200,
+  DeleteAppsScriptSession200,
   GetAppsScriptJobParams,
+  GetAppsScriptSession200,
   GetProjectAnalyticsParams,
+  GoogleSessionInput,
   HealthStatus,
   ProjectAnalytics,
   ProjectDetail,
@@ -65,6 +69,245 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetAppsScriptSessionUrl = () => {
+
+
+
+
+  return `/api/apps-script/session`
+}
+
+/**
+ * @summary Restore an unexpired encrypted Google connection using its HttpOnly cookie
+ */
+export const getAppsScriptSession = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetAppsScriptSession200> => {
+
+  return customFetch<GetAppsScriptSession200>(getGetAppsScriptSessionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAppsScriptSessionQueryKey = () => {
+    return [
+    `/api/apps-script/session`
+    ] as const;
+    }
+
+
+export const getGetAppsScriptSessionQueryOptions = <TData = Awaited<ReturnType<typeof getAppsScriptSession>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAppsScriptSession>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAppsScriptSessionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAppsScriptSession>>> = ({ signal }) => getAppsScriptSession({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAppsScriptSession>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAppsScriptSessionQueryResult = NonNullable<Awaited<ReturnType<typeof getAppsScriptSession>>>
+export type GetAppsScriptSessionQueryError = ErrorType<void>
+
+
+/**
+ * @summary Restore an unexpired encrypted Google connection using its HttpOnly cookie
+ */
+
+export function useGetAppsScriptSession<TData = Awaited<ReturnType<typeof getAppsScriptSession>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAppsScriptSession>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAppsScriptSessionQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAppsScriptSessionUrl = () => {
+
+
+
+
+  return `/api/apps-script/session`
+}
+
+/**
+ * @summary Validate Google authorization and save an encrypted server-side connection
+ */
+export const createAppsScriptSession = async (googleSessionInput: GoogleSessionInput, options?: Parameters<typeof customFetch>[1]): Promise<CreateAppsScriptSession200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CreateAppsScriptSession200>(getCreateAppsScriptSessionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(googleSessionInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAppsScriptSessionMutationKey = () => ['createAppsScriptSession'] as const;
+
+export const getCreateAppsScriptSessionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAppsScriptSession>>, TError,CreateAppsScriptSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAppsScriptSession>>, TError,CreateAppsScriptSessionMutationVariables, TContext> => {
+
+const mutationKey = getCreateAppsScriptSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAppsScriptSession>>, CreateAppsScriptSessionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAppsScriptSession(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAppsScriptSessionMutationResult = NonNullable<Awaited<ReturnType<typeof createAppsScriptSession>>>
+    export type CreateAppsScriptSessionMutationBody = BodyType<GoogleSessionInput>
+    export type CreateAppsScriptSessionMutationError = ErrorType<void>
+    export type CreateAppsScriptSessionMutationVariables = {data: BodyType<GoogleSessionInput>}
+
+    /**
+ * @summary Validate Google authorization and save an encrypted server-side connection
+ */
+export const useCreateAppsScriptSession = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAppsScriptSession>>, TError,CreateAppsScriptSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAppsScriptSession>>,
+        TError,
+        CreateAppsScriptSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAppsScriptSessionMutationOptions(options));
+    }
+
+export const getDeleteAppsScriptSessionUrl = () => {
+
+
+
+
+  return `/api/apps-script/session`
+}
+
+/**
+ * @summary Remove the server-side Google connection and clear its cookie
+ */
+export const deleteAppsScriptSession = async ( options?: Parameters<typeof customFetch>[1]): Promise<DeleteAppsScriptSession200> => {
+
+  return customFetch<DeleteAppsScriptSession200>(getDeleteAppsScriptSessionUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAppsScriptSessionMutationKey = () => ['deleteAppsScriptSession'] as const;
+
+export const getDeleteAppsScriptSessionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAppsScriptSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAppsScriptSession>>, TError,void, TContext> => {
+
+const mutationKey = getDeleteAppsScriptSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAppsScriptSession>>, void> = () => {
+
+
+          return  deleteAppsScriptSession(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAppsScriptSessionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAppsScriptSession>>>
+
+    export type DeleteAppsScriptSessionMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Remove the server-side Google connection and clear its cookie
+ */
+export const useDeleteAppsScriptSession = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAppsScriptSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAppsScriptSession>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDeleteAppsScriptSessionMutationOptions(options));
+    }
 
 export const getGetProjectAnalyticsUrl = (params?: GetProjectAnalyticsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -786,6 +1029,9 @@ export const startAppsScriptGeneration = async (appsScriptGenerationInput: AppsS
 if(appsScriptGenerationInput.requestId !== undefined) {
  formData.append(`requestId`, appsScriptGenerationInput.requestId);
  }
+if(appsScriptGenerationInput.resume !== undefined) {
+ formData.append(`resume`, appsScriptGenerationInput.resume.toString())
+ }
 if(appsScriptGenerationInput.preparationToken !== undefined) {
  formData.append(`preparationToken`, appsScriptGenerationInput.preparationToken);
  }
@@ -974,6 +1220,9 @@ export const generateAppsScript = async (appsScriptGenerationInput: AppsScriptGe
     const formData = new FormData();
 if(appsScriptGenerationInput.requestId !== undefined) {
  formData.append(`requestId`, appsScriptGenerationInput.requestId);
+ }
+if(appsScriptGenerationInput.resume !== undefined) {
+ formData.append(`resume`, appsScriptGenerationInput.resume.toString())
  }
 if(appsScriptGenerationInput.preparationToken !== undefined) {
  formData.append(`preparationToken`, appsScriptGenerationInput.preparationToken);

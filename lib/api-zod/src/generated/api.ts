@@ -9,6 +9,38 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Restore an unexpired encrypted Google connection using its HttpOnly cookie
+ */
+export const GetAppsScriptSessionResponse = zod.object({
+  "connected": zod.boolean()
+})
+
+
+/**
+ * @summary Validate Google authorization and save an encrypted server-side connection
+ */
+export const createAppsScriptSessionBodyAccessTokenMax = 8192;
+
+
+
+export const CreateAppsScriptSessionBody = zod.object({
+  "accessToken": zod.string().min(1).max(createAppsScriptSessionBodyAccessTokenMax)
+})
+
+export const CreateAppsScriptSessionResponse = zod.object({
+  "connected": zod.boolean()
+})
+
+
+/**
+ * @summary Remove the server-side Google connection and clear its cookie
+ */
+export const DeleteAppsScriptSessionResponse = zod.object({
+  "connected": zod.boolean()
+})
+
+
+/**
  * Counts new saved projects, not version updates or deployment attempts. Missing dates default to today in timeZone. Ranges are limited to 3660 days.
  * @summary Daily private project creation counts for an inclusive calendar-date range
  */
@@ -551,6 +583,7 @@ export const startAppsScriptGenerationBodyFilesMax = 5;
 
 export const StartAppsScriptGenerationBody = zod.object({
   "requestId": zod.string().uuid().optional(),
+  "resume": zod.boolean().optional().describe('Explicitly resume a paused checkpoint under this requestId. Ordinary replays remain idempotent.'),
   "preparationToken": zod.string().regex(startAppsScriptGenerationBodyPreparationTokenRegExp).optional(),
   "confirmedDescription": zod.string().min(startAppsScriptGenerationBodyConfirmedDescriptionMin).max(startAppsScriptGenerationBodyConfirmedDescriptionMax).optional(),
   "projectId": zod.string().uuid().optional(),
@@ -896,6 +929,7 @@ export const generateAppsScriptBodyFilesMax = 5;
 
 export const GenerateAppsScriptBody = zod.object({
   "requestId": zod.string().uuid().optional(),
+  "resume": zod.boolean().optional().describe('Explicitly resume a paused checkpoint under this requestId. Ordinary replays remain idempotent.'),
   "preparationToken": zod.string().regex(generateAppsScriptBodyPreparationTokenRegExp).optional(),
   "confirmedDescription": zod.string().min(generateAppsScriptBodyConfirmedDescriptionMin).max(generateAppsScriptBodyConfirmedDescriptionMax).optional(),
   "projectId": zod.string().uuid().optional(),

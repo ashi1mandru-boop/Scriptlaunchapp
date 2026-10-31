@@ -49,6 +49,9 @@ async function collection(): Promise<Collection<JobRecord> | undefined> {
 function publicJob(record: JobRecord): AppsScriptJob {
   const { _id, owner, active, deadlineAt, expiresAt, recovery, worker, leaseUntil, ...job } = record;
   if (job.state === "running") { delete job.errorCode; delete job.errorStatus; delete job.finishedAt; }
+  if (record.recovery && job.state === "failed" && /safe context budget|context budget|invalid JSON|syntax error/i.test(job.message)) {
+    job.errorCode = "generation_recoverable";
+  }
   return job;
 }
 async function update(owner: string, id: string, values: Partial<JobRecord>, onlyRunning = true, expiredComputeOnly = false, worker?: string) {
@@ -95,7 +98,7 @@ export async function latestGenerationJob(owner: string, id?: string): Promise<A
   return job;
 }
 
-export async function startGenerationJob(owner: string, kind: AppsScriptJob["kind"], requestId: string = randomUUID()) {
+export async function startGenerationJob(owner: string, kind: AppsScriptJob["kind"], requestId: string = randomUUID(), resume = false) {
   const latest = await latestGenerationJob(owner); // reconcile an interrupted old compute
   if (latest?.state === "running" && latest.id !== requestId) return { job: latest, created: false };
   const jobs = await collection(), key = ownerKey(owner);
@@ -103,12 +106,13 @@ export async function startGenerationJob(owner: string, kind: AppsScriptJob["kin
     [...memory.values()].find(job => job.owner === key && (job.id === requestId || job.active));
   if (existing) {
     const legacy = !existing.recovery && existing.errorCode === "operation_timeout" && existing.kind === "generation" && !!existing.preview?.files.length;
-    if (existing.id === requestId && !existing.active && (existing.recovery && existing.errorCode === "generation_recoverable" || legacy)) {
+    if (resume && existing.id === requestId && !existing.active && (existing.recovery && publicJob(existing).errorCode === "generation_recoverable" || legacy)) {
       // Explicit replay of this job ID means resume its ORIGINAL immutable input,
       // never substitute a newly submitted brief into an old source checkpoint.
       const changes = { active: true, state: "running" as const, stage: "recovering",
         message: "Resuming your saved build. Completed files will be reused.",
-        ...(existing.recovery ? { recovery: { ...existing.recovery, slices: 0 } } : {}), leaseUntil: new Date(0),
+        ...(existing.recovery ? { recovery: { ...existing.recovery, slices: 0,
+          checkpoint: { ...existing.recovery.checkpoint, phases: { ...existing.recovery.checkpoint.phases, repairs: {} } } } } : {}), leaseUntil: new Date(0),
         deadlineAt: new Date(Date.now() + COMPUTE_MS), updatedAt: new Date() };
       let revived = false;
       if (jobs) revived = (await jobs.updateOne({ _id: existing.id, owner: key, active: false }, { $set: changes })).matchedCount > 0;

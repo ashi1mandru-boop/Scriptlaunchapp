@@ -151,12 +151,31 @@ test('401 clears review and consent across authorization changes; another genera
   expect(api.deploymentRequests[1].headers().authorization).toBe('Bearer mock-access-2');
 });
 
-test('reload clears in-memory sources, consent, and authorization', async ({ page, api }) => {
+test('reload restores the secure connection and requires fresh source approval', async ({ page, api }) => {
   await generate(page, api);
   await page.getByTestId('input-approve-sources').check();
   await page.reload();
-  await expect(page.getByTestId('source-review')).toHaveCount(0);
-  await expect(page.getByTestId('button-google-authorize')).toHaveText('Continue with Google');
-  await expect(page.getByTestId('button-generate')).toBeDisabled();
+  await expect(page.getByTestId('source-review')).toBeVisible();
+  await expect(page.getByTestId('input-approve-sources')).not.toBeChecked();
+  await expect(page.getByTestId('button-approve-deploy')).toBeDisabled();
+  await expect(page.getByTestId('button-google-authorize')).toHaveText('Disconnect');
   await noDeployment(page, api);
+});
+
+test('refresh twice does not open another Google exchange, and disconnect survives reload', async ({ page, context, api }) => {
+  expect(api.deploymentRequests).toHaveLength(0);
+  let exchanges = 0;
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/apps-script/session') exchanges++; });
+  const cookie = (await context.cookies()).find(cookie => cookie.name === 'scriptlaunch_google');
+  expect(cookie?.httpOnly).toBe(true);
+  expect(await page.evaluate(() => document.cookie)).not.toContain('scriptlaunch_google');
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await expect(page.getByTestId('button-google-authorize')).toHaveText('Disconnect');
+  }
+  expect(exchanges).toBe(0);
+  await page.getByTestId('button-google-authorize').click();
+  await expect(page.getByTestId('button-google-authorize')).toHaveText('Continue with Google');
+  await page.reload();
+  await expect(page.getByTestId('button-google-authorize')).toHaveText('Continue with Google');
 });

@@ -15,7 +15,7 @@ export async function validateGoogleAccess(accessToken: string) {
   // account does not lose the review. Never bind a draft to a different account.
   const owner = info.sub ?? info.user_id;
   if (!owner) throw new Error("Reconnect Google to provide a stable account identifier for private projects.");
-  return { auth, owner };
+  return { auth, owner, expiresAt: info.expiry_date };
 }
 
 export async function deployGeneratedApp(auth: InstanceType<typeof google.auth.OAuth2>, app: GeneratedApp, existing?: { scriptId: string; deploymentId: string; webAppUrl: string }) {

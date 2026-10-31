@@ -67,6 +67,24 @@ export async function runRecoverableGeneration(owner: string, id: string, existi
       } catch (error) {
         lostLease.signal.throwIfAborted();
         if (!recoverableGenerationError(error)) throw error;
+        recovery.checkpoint.phases.lastError = (error instanceof Error ? error.message : "Phase failed").slice(0, 500);
+        if (error instanceof Error && /help|guide/i.test(error.message)) {
+          delete recovery.checkpoint.phases.guideSteps;
+          delete recovery.checkpoint.phases.chunks.guide;
+        }
+        if (error instanceof Error) {
+          if (/invalid or circular HTML include/i.test(error.message)) {
+            const include = error.message.match(/include:\s*([A-Za-z][\w-]*)/i)?.[1];
+            recovery.checkpoint.phases.files = recovery.checkpoint.phases.files.filter(file => file.name !== "Index" && file.name !== include);
+            delete recovery.checkpoint.phases.chunks["file:Index"];
+            if (include) delete recovery.checkpoint.phases.chunks[`file:${include}`];
+          }
+          const fileName = error.message.match(/generated ([A-Za-z][\w-]*) (?:client )?script contains a syntax error/i)?.[1];
+          if (fileName) {
+            recovery.checkpoint.phases.files = recovery.checkpoint.phases.files.filter(file => file.name !== fileName);
+            delete recovery.checkpoint.phases.chunks[`file:${fileName}`];
+          }
+        }
         // A timeout of the whole slice can interrupt an individual phase before
         // its catch runs. Enable small append-only output for unfinished files.
         for (const [key, chunk] of Object.entries(recovery.checkpoint.phases.chunks)) {
@@ -74,7 +92,7 @@ export async function runRecoverableGeneration(owner: string, id: string, existi
         }
         await workerUpdate(owner, id, worker, { recovery: structuredClone(recovery), stage: "recovering",
           message: `Continuing your saved build automatically (${recovery.slices} recovery window${recovery.slices === 1 ? "" : "s"} used). Completed files are kept; unfinished files use smaller sections.` });
-        if (recovery.slices === MAX_SLICES) throw error;
+        if (recovery.slices === MAX_SLICES || error instanceof Error && "code" in error && error.code === "generation_repair") throw error;
       }
     }
     if (!app) throw new OperationError(504, "operation_timeout", "The build needs another recovery window.");
@@ -103,7 +121,7 @@ export async function runRecoverableGeneration(owner: string, id: string, existi
     const message = authFailure ? AI_AUTHORIZATION_MESSAGE : dailyQuota
       ? "Google's daily Antigravity quota was reached. Completed files and your build checkpoint are saved. Resume this build after Google's daily reset; do not recreate the project."
       : resumable
-      ? "The provider is still unavailable after automatic recovery. Your build checkpoint and completed files are saved. Resume this build instead of starting over. Nothing has been deployed."
+      ? `Generation paused after bounded automatic repair: ${error instanceof Error ? error.message.slice(0, 500) : "The phase could not finish"}. Your build checkpoint and completed files are saved. Resume this build instead of starting over. Nothing has been deployed.`
       : `Generation stopped: ${failure?.message ?? (error instanceof Error ? error.message : "Unknown error")}. Completed work is preserved; nothing has been deployed.`;
     await failGenerationJob(owner, id, failure?.status ?? (authFailure ? 503 : 502), message,
       resumable ? "generation_recoverable" : authFailure ? "ai_authorization_unavailable" : undefined, false, worker);

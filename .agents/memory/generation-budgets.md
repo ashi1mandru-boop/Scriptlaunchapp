@@ -32,3 +32,9 @@ Model discovery and a short connection check do not prove that a full multi-requ
 **Why:** Gemini listed models that returned 404 or persistent 503; another model passed a short check and wrote all source files but hit 429 during the help request. A later full run encountered 503 on both available models. Do not report a complete live generation as verified on the basis of a smoke response.
 
 **How to apply:** Preserve user requirements during bounded retries, stop promptly on authorization failures, and report quota/capacity failures honestly when recovery is exhausted. The later Antigravity-only request supersedes the historical direct-model failover policy. Keep partial previews distinct from deployable results. Never claim that retries can remove Google-imposed quotas or capacity limits.
+
+Budget reference context separately from requirements and generated output. Large completed sources can be represented by their actual interfaces, and long continuation prefixes by reference interfaces plus an exact tail; keep the full original source in the checkpoint.
+
+**Why:** A later live build failed its input-context budget after finishing Code and Index despite already using per-file generation. Repeating complete interfaces and accumulated output made subsequent calls larger than the phase budget. The user repeated the requirement to repair errors with Gemini and resume only unfinished work.
+
+**How to apply:** Never silently truncate requirements to make reference code fit. Feed bounded validation diagnostics and the failed source/response back to the chosen agent for repair; keep unrelated completed files unchanged and all safety checks active. Transient errors and repairable validation errors differ from authorization, unsupported integrations and daily quotas, which cannot honestly be promised to self-repair.

@@ -24,6 +24,69 @@ const sources = [
   "<script>function load(){return 17}load();</script>",
 ];
 
+test("large completed files use compact interfaces and a continuation tail without dropping requirements or saved source", async () => {
+  const state: PhaseCheckpoint = { files: [], chunks: {} };
+  const checkpoint = { state, save: async () => {} };
+  let clientCalls = 0;
+  const bigCode = "/*" + "x".repeat(45000) + "*/\n" + sources[0];
+  const bigIndex = sources[1].replace("</head>", "<style>/*" + "x".repeat(45000) + "*/</style></head>");
+  const result = await generateInPhases("FIRST REQUIRED FEATURE. Full CRUD. LAST REQUIRED FEATURE.", async (_system, messages) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) {
+      assert.ok(prompt.length < 15000);
+      return response({ guideSteps: plan.guideSteps });
+    }
+    if (!prompt.includes("ASSIGNED FILE:")) return response(plan);
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    assert.match(prompt, /FIRST REQUIRED FEATURE/);
+    assert.match(prompt, /LAST REQUIRED FEATURE/);
+    if (assigned.name === "Code") return response(bigCode);
+    if (assigned.name === "Index") return response(bigIndex);
+    if (assigned.name === "Client") {
+      assert.ok(prompt.length < 16000);
+      assert.match(prompt, /doGet/);
+      assert.match(prompt, /entries/);
+      if (clientCalls++ === 0) return response("<script>/*" + "y".repeat(45000) + "*/\n", "max_tokens");
+      const prefix = String(messages.find(message => message.role === "assistant")?.content);
+      assert.match(prefix, /EXACT TAIL/);
+      assert.ok(prefix.length < 20000);
+      return response("function load(){return 17}load();</script>");
+    }
+    return response(sources[2]);
+  }, undefined, undefined, true, checkpoint);
+  assert.equal(result.files.find(file => file.name === "Code")?.source, bigCode);
+  assert.ok(result.files.find(file => file.name === "Client")!.source.includes("y".repeat(45000)));
+});
+
+test("Gemini receives invalid-JSON and source-syntax diagnostics and repairs only the failed phase", async () => {
+  const checkpoint = { state: { files: [], chunks: {} } as PhaseCheckpoint, save: async () => {} };
+  let planned = false, repaired = false, planRepairs = 0, codeWrites = 0;
+  const result = await generateInPhases("Preserve add/edit/delete and all equipment requirements.", async (system, messages) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) return response({ guideSteps: plan.guideSteps });
+    if (system.startsWith("Repair ONLY")) {
+      assert.match(prompt, /VALIDATION ERROR: SyntaxError/);
+      assert.match(prompt, /REJECTED SOURCE/);
+      assert.match(prompt, /Preserve add\/edit\/delete/);
+      repaired = true;
+      return response(sources[0]);
+    }
+    if (!prompt.includes("ASSIGNED FILE:")) {
+      if (!planned) { planned = true; return response("{broken"); }
+      planRepairs++;
+      assert.match(prompt, /VALIDATION ERROR/);
+      return response(plan);
+    }
+    const assigned = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    if (assigned.name === "Code") { codeWrites++; return response('function doGet(){return "unfinished"'); }
+    return response(sources[plan.files.findIndex(file => file.name === assigned.name)]);
+  }, undefined, undefined, true, checkpoint);
+  assert.equal(planRepairs, 1);
+  assert.equal(codeWrites, 1);
+  assert.ok(repaired);
+  assert.equal(result.files.find(file => file.name === "Code")?.source, sources[0]);
+});
+
 test("a timed-out file resumes in smaller sections without rewriting the plan or completed files", async () => {
   let disk: PhaseCheckpoint = { files: [], chunks: {} };
   let interrupted = false;

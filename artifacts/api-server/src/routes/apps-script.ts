@@ -73,7 +73,8 @@ router.post(["/apps-script/generate", "/apps-script/prepare", "/apps-script/jobs
   const input = (preparing ? PrepareAppsScriptBody : GenerateAppsScriptBody).safeParse({
     description,
     ...(req.body?.requestId ? { requestId: req.body.requestId } : {}),
-    ...(!preparing ? { preparationToken: req.body?.preparationToken, confirmedDescription: req.body?.confirmedDescription } : {}),
+    ...(!preparing ? { preparationToken: req.body?.preparationToken, confirmedDescription: req.body?.confirmedDescription,
+      resume: req.body?.resume === true || req.body?.resume === "true" } : {}),
     ...(req.body?.projectId ? { projectId: req.body.projectId } : {}),
     ...(req.body?.baseVersion ? { baseVersion: Number(req.body.baseVersion) } : {}),
     ...(req.body?.expectedVersion ? { expectedVersion: Number(req.body.expectedVersion) } : {}),
@@ -105,7 +106,8 @@ router.post(["/apps-script/generate", "/apps-script/prepare", "/apps-script/jobs
   let initialJob: Awaited<ReturnType<typeof startGenerationJob>>["job"] | undefined;
   try {
     if (background) {
-      const started = await startGenerationJob(auth.owner, preparing ? "preparation" : "generation", input.data.requestId);
+      const started = await startGenerationJob(auth.owner, preparing ? "preparation" : "generation", input.data.requestId,
+        !preparing && "resume" in input.data && input.data.resume === true);
       if (!started.created) {
         res.status(202).json(started.job);
         if (started.job.state === "running" && started.job.kind === "generation") {

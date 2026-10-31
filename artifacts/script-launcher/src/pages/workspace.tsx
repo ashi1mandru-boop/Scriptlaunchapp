@@ -281,8 +281,8 @@ export default function Workspace() {
     const projectId = selectedId;
     const updateFields = projectId && viewVersion && latestVersion ? { projectId, baseVersion: viewVersion, expectedVersion: latestVersion } : {};
     const requestId = tracker.start(resumeId);
-    generate.mutate({ data: savedResume ? { requestId, description: 'Resume the original saved build without changing its requirements.' }
-      : { requestId, description, ...(prepared ? { preparationToken: prepared.preparationToken, confirmedDescription } : files.length ? { files } : {}), ...updateFields } }, {
+    generate.mutate({ data: savedResume ? { requestId, resume: true, description: 'Resume the original saved build without changing its requirements.' }
+      : { requestId, ...(resumeId ? { resume: true } : {}), description, ...(prepared ? { preparationToken: prepared.preparationToken, confirmedDescription } : files.length ? { files } : {}), ...updateFields } }, {
       onSuccess: (result) => {
         tracker.acceptJob(result);
         generate.reset();
@@ -397,7 +397,7 @@ export default function Workspace() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#e7f0e7] text-[#4d8064]"><Globe2 size={18} /></span>
-                    <div><p data-testid="status-google-connection" className="text-[12px] font-bold text-[#365344]">{token ? 'Google account connected' : 'Authorize with Google'}</p><p className="mt-0.5 text-[10px] text-[#929c93]">{token ? 'Temporary access · kept only in memory' : 'Needed to list your projects, generate and publish'}</p></div>
+                    <div><p data-testid="status-google-connection" className="text-[12px] font-bold text-[#365344]">{token ? 'Google account connected' : 'Authorize with Google'}</p><p className="mt-0.5 text-[10px] text-[#929c93]">{token ? 'Secure session · restored after refresh until Google access expires' : 'Needed to list your projects, generate and publish'}</p></div>
                   </div>
                   <button type="button" data-testid="button-google-authorize" disabled={auth.oauthLoading || busy}
                     onClick={token ? () => { if (confirmLeave()) { clearWork(); setSelectedId(null); setSelectedVersion(null); setToken(null); } } : auth.connect}
@@ -522,7 +522,7 @@ export default function Workspace() {
                     prepared={prepared}
                     description={confirmedDescription}
                     onDescriptionChange={setConfirmedDescription}
-                    onGenerate={generateRequirements}
+                    onGenerate={() => generateRequirements()}
                     onDiscard={discardDraft}
                     busy={busy}
                     expired={preparationExpired}
@@ -548,7 +548,7 @@ export default function Workspace() {
                     </div>
                   </div>
                 )}
-                <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#929c93]"><LockKeyhole size={11} /> Google tokens stay in memory only. Saved versions persist; review approvals are temporary.</p>
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#929c93]"><LockKeyhole size={11} /> Google tokens are encrypted server-side, not in browser storage. Saved versions persist; review approvals are temporary.</p>
               </div>
             </form>
 

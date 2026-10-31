@@ -5,6 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface GoogleSessionInput {
+  /**
+     * @minLength 1
+     * @maxLength 8192
+     */
+  accessToken: string;
+}
+
 export type ProjectAnalyticsDailyItem = {
   date: string;
   /** @minimum 0 */
@@ -225,6 +233,8 @@ export interface AppsScriptJobStatus {
 
 export interface AppsScriptGenerationInput {
   requestId?: string;
+  /** Explicitly resume a paused checkpoint under this requestId. Ordinary replays remain idempotent. */
+  resume?: boolean;
   /** @pattern ^[a-f0-9]{64}$ */
   preparationToken?: string;
   /**
@@ -324,6 +334,18 @@ export interface ProjectVersion {
 export interface ApiError {
   error: string;
 }
+
+export type GetAppsScriptSession200 = {
+  connected: boolean;
+};
+
+export type CreateAppsScriptSession200 = {
+  connected: boolean;
+};
+
+export type DeleteAppsScriptSession200 = {
+  connected: boolean;
+};
 
 export type GetProjectAnalyticsParams = {
 /**

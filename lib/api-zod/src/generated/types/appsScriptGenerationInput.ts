@@ -8,6 +8,8 @@
 
 export interface AppsScriptGenerationInput {
   requestId?: string;
+  /** Explicitly resume a paused checkpoint under this requestId. Ordinary replays remain idempotent. */
+  resume?: boolean;
   /** @pattern ^[a-f0-9]{64}$ */
   preparationToken?: string;
   /**

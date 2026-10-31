@@ -81,7 +81,7 @@ test("repeated transient failures stop at the recovery bound and explicitly resu
   const failed = await latestGenerationJob(owner, job.id);
   assert.equal(failed?.state, "failed");
   assert.equal(failed?.errorCode, "generation_recoverable");
-  const resumed = await startGenerationJob(owner, "generation", job.id);
+  const resumed = await startGenerationJob(owner, "generation", job.id, true);
   assert.equal(resumed.job.id, job.id);
   assert.equal(resumed.job.state, "running");
   assert.equal(resumed.created, false);
@@ -113,7 +113,7 @@ test("an older timed-out preview can be explicitly salvaged under its original j
     completedFiles: 2, totalFiles: 3 };
   await generationProgress(owner, job.id, "generating", "Writing last module", preview);
   await failGenerationJob(owner, job.id, 504, "Old fifteen-minute timeout", "operation_timeout");
-  const revived = await startGenerationJob(owner, "generation", job.id);
+  const revived = await startGenerationJob(owner, "generation", job.id, true);
   assert.equal(revived.created, true, "The legacy input must be reconstructed from the still-visible original brief");
   assert.equal(revived.job.id, job.id);
   assert.equal(revived.job.state, "running");
@@ -127,7 +127,7 @@ test("resuming a paused checkpoint cannot overlap another active build for the o
   await initializeGenerationRecovery(owner, paused.job.id, input());
   await failGenerationJob(owner, paused.job.id, 503, "Checkpoint saved", "generation_recoverable");
   const active = await startGenerationJob(owner, "generation");
-  const resume = await startGenerationJob(owner, "generation", paused.job.id);
+  const resume = await startGenerationJob(owner, "generation", paused.job.id, true);
   assert.equal(resume.job.id, active.job.id);
   assert.equal(resume.created, false);
   assert.equal((await latestGenerationJob(owner, paused.job.id))?.state, "failed");

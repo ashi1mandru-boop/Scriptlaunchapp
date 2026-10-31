@@ -13,6 +13,49 @@ tags:
   - name: apps-script
     description: Generate and deploy Google Apps Script web apps
 paths:
+  /apps-script/session:
+    get:
+      operationId: getAppsScriptSession
+      tags: [apps-script]
+      summary: Restore an unexpired encrypted Google connection using its HttpOnly cookie
+      responses:
+        "200":
+          description: Connection state only, never a Google access token
+          content:
+            application/json:
+              schema: { type: object, required: [connected], properties: { connected: { type: boolean } } }
+        "503": { description: Session storage temporarily unavailable }
+    post:
+      operationId: createAppsScriptSession
+      tags: [apps-script]
+      summary: Validate Google authorization and save an encrypted server-side connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleSessionInput"
+      responses:
+        "200":
+          description: Connection stored with a rotated opaque cookie
+          content:
+            application/json:
+              schema: { type: object, required: [connected], properties: { connected: { type: boolean } } }
+        "401": { description: Google authorization invalid or expired }
+        "403": { description: Cross-origin session write rejected }
+        "503": { description: Session storage temporarily unavailable }
+    delete:
+      operationId: deleteAppsScriptSession
+      tags: [apps-script]
+      summary: Remove the server-side Google connection and clear its cookie
+      responses:
+        "200":
+          description: Disconnected
+          content:
+            application/json:
+              schema: { type: object, required: [connected], properties: { connected: { type: boolean } } }
+        "403": { description: Cross-origin session write rejected }
+        "503": { description: Session storage temporarily unavailable }
   /projects/analytics:
     get:
       operationId: getProjectAnalytics
@@ -329,6 +372,11 @@ components:
       scheme: bearer
       bearerFormat: OAuth2 access token
   schemas:
+    GoogleSessionInput:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken: { type: string, minLength: 1, maxLength: 8192 }
     ProjectAnalytics:
       type: object
       required: [startDate, endDate, timeZone, totalCreations, daily]
@@ -456,6 +504,9 @@ components:
         requestId:
           type: string
           format: uuid
+        resume:
+          type: boolean
+          description: Explicitly resume a paused checkpoint under this requestId. Ordinary replays remain idempotent.
         preparationToken:
           type: string
           pattern: "^[a-f0-9]{64}$"
