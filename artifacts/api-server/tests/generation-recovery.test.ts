@@ -92,6 +92,52 @@ test("repeated transient failures stop at the recovery bound and explicitly resu
   assert.ok(result?.reviewToken, JSON.stringify(await latestGenerationJob(owner, job.id)));
 });
 
+test("failed guide verification returns diagnostics to recovery without rewriting completed files", async () => {
+  const owner = "guide-repair-owner";
+  const { job } = await startGenerationJob(owner, "generation");
+  await initializeGenerationRecovery(owner, job.id, input());
+  let attempts = 0;
+  const result = await runRecoverableGeneration(owner, job.id, undefined, undefined,
+    async (_description, _references, _project, _base, _confirmed, _signal, _progress, checkpoint) => {
+      assert.ok(checkpoint);
+      if (attempts++ === 0) {
+        checkpoint.state.phases.files = [app.files[0]];
+        checkpoint.state.phases.guideSteps = [{ targetSelector: "#missing" }];
+        checkpoint.state.phases.chunks.guide = { text: "bad guide", responses: 1 };
+        await checkpoint.save();
+        throw new Error("We could not repair this app's screenshot instructions: Missing #missing. No app was deployed.");
+      }
+      assert.deepEqual(checkpoint.state.phases.files, [app.files[0]]);
+      assert.equal(checkpoint.state.phases.guideSteps, undefined);
+      assert.equal(checkpoint.state.phases.chunks.guide, undefined);
+      assert.match(checkpoint.state.phases.lastError!, /Missing #missing/);
+      return app;
+    });
+  assert.ok(result?.reviewToken);
+  assert.equal(attempts, 2);
+});
+
+test("legacy false new-project save conflicts can resume the original checkpoint, but real updates cannot", async () => {
+  for (const updating of [false, true]) {
+    const owner = `save-conflict-${updating}`;
+    const { job } = await startGenerationJob(owner, "generation");
+    const recovery = input();
+    recovery.checkpoint.phases.files = [app.files[0]];
+    if (updating) { recovery.base = app; recovery.expectedVersion = 1; recovery.baseVersion = 1; }
+    await initializeGenerationRecovery(owner, job.id, recovery);
+    await failGenerationJob(owner, job.id, 409, "Generation stopped: This project changed in another session or is deploying. Reload its history before generating another version.");
+    const status = await latestGenerationJob(owner, job.id);
+    assert.equal(status?.errorCode, updating ? undefined : "generation_recoverable");
+    const resumed = await startGenerationJob(owner, "generation", job.id, true);
+    assert.equal(resumed.job.state, updating ? "failed" : "running");
+    if (!updating) {
+      const claim = await claimGenerationWorker(owner, job.id);
+      assert.deepEqual(claim?.recovery.checkpoint.phases.files, [app.files[0]]);
+      assert.equal(claim?.recovery.description, recovery.description);
+    }
+  }
+});
+
 test("daily provider quotas are not blindly retried or treated as recoverable timeouts", async () => {
   const owner = "daily-owner";
   const { job } = await startGenerationJob(owner, "generation");

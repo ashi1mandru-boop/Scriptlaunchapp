@@ -52,6 +52,15 @@ function publicJob(record: JobRecord): AppsScriptJob {
   if (record.recovery && job.state === "failed" && /safe context budget|context budget|invalid JSON|syntax error/i.test(job.message)) {
     job.errorCode = "generation_recoverable";
   }
+  // Older new-project jobs hit a false update conflict after BSON converted
+  // their absent expectedVersion to null. Offer resume of the SAME checkpoint;
+  // do not alter saved projects or classify genuine update conflicts this way.
+  if (record.recovery && !record.recovery.base && record.recovery.expectedVersion == null &&
+      record.recovery.baseVersion == null && job.state === "failed" && job.errorStatus === 409 &&
+      /This project changed in another session or is deploying/.test(job.message)) {
+    job.errorCode = "generation_recoverable";
+    job.message = "The completed build was blocked by a project-save error. Resume this saved build to finish; completed files and original requirements will be reused. Nothing has been deployed.";
+  }
   return job;
 }
 async function update(owner: string, id: string, values: Partial<JobRecord>, onlyRunning = true, expiredComputeOnly = false, worker?: string) {

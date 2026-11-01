@@ -25,7 +25,7 @@ export interface PhaseCheckpoint {
 }
 export function recoverableGenerationError(error: unknown) {
   return error instanceof Error && (["TimeoutError", "TypeError"].includes(error.name) ||
-    /generation phase returned invalid JSON|final help phase returned invalid|generation plan (?:is|contains|exceeded)|invalid or circular HTML include|Antigravity returned no app code|did not finish generating|generated .+ (?:script contains a syntax error|client script contains a syntax error)|phase returned an incomplete/i.test(error.message) ||
+    /generation phase returned invalid JSON|final help phase returned invalid|could not repair this app's screenshot instructions|help controls still could not be verified|generation plan (?:is|contains|exceeded)|invalid or circular HTML include|Antigravity returned no app code|did not finish generating|generated .+ (?:script contains a syntax error|client script contains a syntax error)|phase returned an incomplete/i.test(error.message) ||
     ("code" in error && ["operation_timeout", "generation_context", "generation_repair", "generation_source_budget"].includes(String(error.code))) ||
     ("status" in error && [408, 429, 500, 502, 503, 504].includes(Number(error.status)) &&
       !("dailyQuota" in error && error.dailyQuota)));

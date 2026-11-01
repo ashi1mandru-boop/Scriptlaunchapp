@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { attachHelpWithRecovery } from "../src/lib/apps-script/guide-recovery";
 import { CapturePlanError, attachScreenshotHelp } from "../src/lib/apps-script/capture-help";
 import { PRIVATE_MANIFEST, type GeneratedApp } from "../src/lib/apps-script/generate";
+import { GeminiError } from "../src/lib/apps-script/ai-client";
 
 const app: GeneratedApp = {
   title: "Vendor manager",
@@ -76,6 +77,14 @@ test("a second mismatch is bounded and cannot produce an unchecked draft", async
   }), /after automatic repair.*No app was deployed/);
   assert.equal(repairs, 1);
   assert.equal(captures, 2);
+});
+
+test("help repair preserves quota and transport errors rather than spending more guide-repair calls", async () => {
+  for (const failure of [new GeminiError(429, 60000, true), new GeminiError(503), new TypeError("Transport failed"),
+    Object.assign(new Error("Cancelled"), { name: "AbortError" })]) {
+    await assert.rejects(attachHelpWithRecovery(app, broken, [], async () => { throw failure; },
+      async () => { throw new CapturePlanError("Missing #vendors"); }), error => error === failure);
+  }
 });
 
 test("infrastructure and safety failures are never bypassed or retried as selector errors", async () => {

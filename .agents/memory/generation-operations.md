@@ -29,3 +29,15 @@ Timeout recovery must keep completed work and automatically continue unfinished 
 **Why:** The user repeated this requirement after a published build hit the overall 15-minute deadline with five of six files finished. File-by-file generation alone did not solve whole-operation timeouts; a preview is not an execution checkpoint.
 
 **How to apply:** Persist owner-scoped raw source, the original prepared requirements and plan before advancing. Resume only unfinished work, including help-only failures, with bounded recovery windows and fenced worker ownership. Never cache Google access tokens in checkpoints or allow late abandoned attempts to save. If provider quotas prevent completion, preserve the checkpoint and offer resume rather than silently restarting or retrying indefinitely. Older previews may need their assembled page shell rebuilt because they lack original include markers.
+
+The user repeatedly requests that generation errors be returned to the LLM for correction and that generation continue until the project completes, preserving previous work rather than requiring repeated manual regeneration.
+
+**Why:** They reiterated this after a small app finished its source files but failed to save, and raised the cost of repeated troubleshooting and generation.
+
+**How to apply:** Return actionable generated-code and guide diagnostics to the chosen LLM automatically. Repair deterministic orchestration/storage bugs in application code, not with additional LLM calls. Preserve bounded spending, authentication/quota stops and genuine concurrency protection; never promise that every external failure can be solved by an unlimited loop.
+
+MongoDB driver serialization and standalone BSON defaults differ: the driver's default can turn explicit undefined fields into null. Treat missing optional new-project version metadata as nullish, and test the persistence boundary with driver BSON options rather than structuredClone alone.
+
+**Why:** New builds were misclassified as updates after checkpoint persistence and failed with a false version conflict despite completed source. Standalone BSON serialization initially hid the problem because it omitted undefined fields.
+
+**How to apply:** Normalize optional metadata at persistence boundaries without weakening checks on genuine updates. Regression tests must include serialization before resuming work; in-memory mocks alone do not reproduce production storage semantics.

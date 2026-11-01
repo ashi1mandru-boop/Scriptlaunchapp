@@ -89,7 +89,16 @@ export async function getOwnedHistory(owner: string, projectId: string) {
 
 // A new version is append-only. Expected head protects another tab/session's work.
 // The project head and source snapshot commit together, or not at all.
-export async function saveProjectVersion(owner: string, projectId: string, description: string, app: GeneratedApp, expectedVersion?: number, baseVersion?: number) {
+export async function saveProjectVersion(owner: string, projectId: string, description: string, app: GeneratedApp, expectedVersion?: number | null, baseVersion?: number) {
+  // BSON serializes an explicitly undefined field as null by default. Resumed
+  // new-project jobs must still INSERT, not try to update a nonexistent head.
+  expectedVersion = expectedVersion ?? undefined;
+  if (expectedVersion !== undefined && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) {
+    throw new ProjectError(400, "A project update requires a valid expected version.");
+  }
+  if (expectedVersion === undefined && baseVersion != null) {
+    throw new ProjectError(400, "A base version requires an expected project version.");
+  }
   const { client, projects, versions } = await projectDatabase();
   const key = ownerKey(owner), createdAt = new Date();
   const version = expectedVersion === undefined ? 1 : expectedVersion + 1;

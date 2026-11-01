@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { MongoClient } from "mongodb";
+import { BSON, MongoClient } from "mongodb";
 import { google } from "googleapis";
 import express from "express";
 import { OAUTH_SCOPES } from "../src/lib/apps-script/constants";
@@ -103,6 +103,20 @@ const example: GeneratedApp = { title: "Equipment", files: [
   { name: "Index", type: "HTML", source: '<html><body><h1 id="equipment">Equipment</h1></body></html>' },
   { name: "appsscript", type: "JSON", source: JSON.stringify(PRIVATE_MANIFEST) },
 ] };
+
+test("BSON-round-tripped new-project checkpoints insert version one instead of raising a false 409", async () => {
+  const driverOptions = new MongoClient("mongodb://unit-test.invalid").bsonOptions;
+  const recovery = BSON.deserialize(BSON.serialize({ expectedVersion: undefined, baseVersion: undefined }, driverOptions));
+  assert.equal(recovery.expectedVersion, null, "Exercise MongoDB's actual undefined serialization, not a structuredClone mock");
+  const id = randomUUID();
+  const saved = await saveProjectVersion("new-project-owner", id, "A small form", example, recovery.expectedVersion, recovery.baseVersion);
+  assert.equal(saved.version, 1);
+  assert.equal((await getOwnedVersion("new-project-owner", id, 1)).title, example.title);
+  await assert.rejects(saveProjectVersion("new-project-owner", id, "Invalid update", example, 0), /valid expected version/);
+  await assert.rejects(saveProjectVersion("new-project-owner", id, "Missing head", example, null, 1), /base version requires/);
+  records.projects.delete(id);
+  records.versions.delete(`${id}:1`);
+});
 
 test("versions append atomically, keep old source bytes, and reject stale heads", async () => {
   const first = await saveProjectVersion("test-owner", projectId, "Initial equipment app", example);

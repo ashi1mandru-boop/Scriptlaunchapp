@@ -68,7 +68,7 @@ export async function runRecoverableGeneration(owner: string, id: string, existi
         lostLease.signal.throwIfAborted();
         if (!recoverableGenerationError(error)) throw error;
         recovery.checkpoint.phases.lastError = (error instanceof Error ? error.message : "Phase failed").slice(0, 500);
-        if (error instanceof Error && /help|guide/i.test(error.message)) {
+        if (error instanceof Error && /help|guide|screenshot instructions/i.test(error.message)) {
           delete recovery.checkpoint.phases.guideSteps;
           delete recovery.checkpoint.phases.chunks.guide;
         }
