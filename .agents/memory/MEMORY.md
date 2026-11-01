@@ -10,3 +10,4 @@
 - [Daily project target](daily-project-target.md) — 50 per day, progress-only; remaining means unused target, not queued work or an enforced quota.
 - [Generation operation safety](generation-operations.md) — preserve trackable outcomes, completion notices, safe internal refresh, failure allowances, and late-write protection.
 - [Antigravity policy](antigravity-policy.md) — all ScriptLaunch AI calls use Antigravity; shared minute budgets do not remove Google project-wide daily quotas.
+- [Voice input](voice-input.md) — browser dictation avoids extra AI calls; append to instructions and require transcript review before generation.

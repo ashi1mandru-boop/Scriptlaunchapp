@@ -8,6 +8,7 @@ import {
 } from '@workspace/api-client-react';
 import type { AppsScriptDeployment, AppsScriptDraft, AppsScriptPreparedRequirements } from '@workspace/api-client-react';
 import { ArrowRight, ChevronDown, CircleAlert, Database, Globe2, LoaderCircle, LockKeyhole, RefreshCw, ScanEye, ShieldCheck, X } from 'lucide-react';
+import VoiceInstructions from '@/components/voice-instructions';
 import { SourceReview } from '@/components/source-review';
 import { RequirementsReview } from '@/components/requirements-review';
 import { AppPreview } from '@/components/app-preview';
@@ -52,6 +53,7 @@ export default function Workspace() {
   const [endDate, setEndDate] = useState(localToday);
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [description, setDescription] = useState('');
+  const [voiceActive, setVoiceActive] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -201,7 +203,7 @@ export default function Workspace() {
   const busy = tracker.busy || generate.isPending || prepare.isPending || deploy.isPending || review.isPending;
   const isUpdate = !!selectedId;
   const updateReady = !isUpdate || (!!viewVersion && !!latestVersion);
-  const canGenerate = !!config?.googleClientId && !!config?.claudeReady && !!token && description.trim().length >= 10 && !busy && !draft && updateReady;
+  const canGenerate = !!config?.googleClientId && !!config?.claudeReady && !!token && description.trim().length >= 10 && !busy && !voiceActive && !draft && updateReady;
   const canDeploy = !!config?.googleClientId && !!token && !!draft && !expired && !busy;
 
   function invalidateProject(id?: string | null) {
@@ -482,6 +484,9 @@ export default function Workspace() {
                     onChange={(e) => { editInputs(); setDescription(e.target.value); }} disabled={busy} maxLength={maxChars} rows={5}
                     placeholder={isUpdate ? 'For example: Add a "returned" checkbox to each booking and hide returned items from the main list.' : "For example: Build a simple equipment checkout tool for our studio. Let the team reserve gear by date, see what's available, and mark items as returned."}
                     className="w-full resize-y rounded-xl border border-[#dcd8ce] bg-[#fffdf8] px-4 py-3 text-[14px] leading-6 text-[#244237] outline-none transition placeholder:text-[#a4aaa3] focus:border-[#4a8a70] focus:ring-4 focus:ring-[#4a8a70]/10" />
+                  <VoiceInstructions key={`${epoch}:${selectedId ?? 'new'}:${selectedVersion ?? 'latest'}`}
+                    value={description} disabled={busy} maxLength={maxChars} onActiveChange={setVoiceActive}
+                    onChange={(text) => { editInputs(); setDescription(text); }} />
                   <div className="mt-2 flex items-center justify-between gap-4 text-[11px]">
                     <span className={description.trim().length > 0 && description.trim().length < 10 ? 'text-[#bc624d]' : 'text-[#8b9990]'}>
                       {description.trim().length < 10 ? 'Add at least 10 characters to continue.' : 'Long briefs are condensed to fit the model budget. Review the requirements used before approving.'}
