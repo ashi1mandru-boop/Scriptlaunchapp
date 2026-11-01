@@ -76,7 +76,8 @@ export async function generateInPhases(brief: string, request: Request, signal?:
       const context = format === "source" ? compactContinuation(messages) as MessageParam[] : messages;
       if (Buffer.byteLength(system + JSON.stringify(context), "utf8") > MAX_PHASE_INPUT_BYTES) throw new GenerationContextError();
       const small = format === "source" && chunk?.small;
-      const response = await request(system + (small ? `\nRECOVERY MODE: Write the next small append-only section of this SAME file (aim below 1200 tokens). Preserve every requirement. End with a line containing ONLY SCRIPTLAUNCH_MORE if more sections remain, or SCRIPTLAUNCH_DONE when the file is complete. These markers are transport metadata, not source. Never repeat the supplied prefix.` : ""), context, small ? 2048 : undefined);
+      const outputTokens = small ? 2048 : format === "json" ? (key === "guide" ? 2048 : 4096) : undefined;
+      const response = await request(system + (small ? `\nRECOVERY MODE: Write the next small append-only section of this SAME file (aim below 1200 tokens). Preserve every requirement. End with a line containing ONLY SCRIPTLAUNCH_MORE if more sections remain, or SCRIPTLAUNCH_DONE when the file is complete. These markers are transport metadata, not source. Never repeat the supplied prefix.` : ""), context, outputTokens);
       if (!small) return response;
       const text = response.content.filter(block => block.type === "text").map(block => block.text).join("");
       const marker = text.match(/(?:\r?\n)?SCRIPTLAUNCH_(MORE|DONE)\s*$/);
@@ -114,8 +115,10 @@ export async function generateInPhases(brief: string, request: Request, signal?:
       throw error;
     }
   }
-  const layoutRules = `Split the app into small, coherent files so each file fits comfortably within its bounded phase token budget (aim below 4,000 output tokens).
-Use 2 to ${MODULE_LIMIT} small files, including Code (SERVER_JS) and Index (HTML). Aim below 20,000 source characters per module and 120,000 across the raw modules. The deployed budget also counts fragment code expanded into Index, so splitting alone is not a size reduction. Share logic rather than repeating large implementations. Put styles and client features in separate HTML fragments containing complete <style> or <script> blocks. Index references them using ONLY literal <!-- sl:include:FileName --> markers, which the orchestrator expands before deployment. Do not use Apps Script templates or external scripts. Server files share global functions.
+  const layoutRules = `Choose the FEWEST coherent files needed for the actual requirements, not a fixed multi-file scaffold. Each file must fit comfortably within its bounded phase token budget.
+For a simple form, directory, tracker or single-page CRUD app, prefer exactly Code (all server operations) and Index (complete responsive page with inline styles and client script). A third client fragment is appropriate only when needed for size. Do not create separate files for tiny styles, icons, utilities, or each CRUD operation. For larger requirements split into small, coherent files (aim below 4,000 output tokens each); never omit features to force a two-file app.
+Use 2 to ${MODULE_LIMIT} small files, including Code (SERVER_JS) and Index (HTML). Aim below 20,000 source characters per module and 120,000 across the raw modules. The deployed budget also counts fragment code expanded into Index, so splitting alone is not a size reduction. Share logic rather than repeating large implementations. When size requires fragments, put styles and client features in separate HTML fragments containing complete <style> or <script> blocks. Index references them using ONLY literal <!-- sl:include:FileName --> markers, which the orchestrator expands before deployment. Do not use Apps Script templates or external scripts. Server files share global functions.
+Implement only the requested capabilities and necessary validation, error states and app help. Avoid unsolicited dashboards, decorative SVG artwork, lengthy comments, duplicate renderers, repeated sample rows and unnecessary abstractions. Keep icons explicitly sized and forms usable on mobile. Concise code must remain readable and complete.
 Specify exact server function signatures, record fields, DOM IDs, client globals, initialization order, and dependencies in contracts. Every requirement must have a responsible file; preserve roles, exact values, validation and CRUD behavior. Separate client modules must use these exact contracts and avoid duplicate globals. Do not reduce scope to fit one response.`;
   const planSystem = `You plan complete, working Google Apps Script web apps.
 ${GENERATION_CODE_RULES}
@@ -161,7 +164,7 @@ You MUST include these exact files in the plan, preserving their responsibilitie
     title: plan.title, files: assembleHtmlFiles(files, true),
     completedFiles: files.length, totalFiles: orderedFiles.length,
   });
-  await report("generating", `Plan ready. Building ${orderedFiles.length} files.`, snapshot());
+   await report("generating", `Plan ready. Building ${orderedFiles.length} files; reusing any completed work.`, snapshot());
   async function generateFile(file: Plan["files"][number]) {
     signal?.throwIfAborted();
     if (files.some(done => done.name === file.name)) return;

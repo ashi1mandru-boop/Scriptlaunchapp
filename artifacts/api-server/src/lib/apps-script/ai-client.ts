@@ -15,6 +15,7 @@ interface GenerationRequest {
 }
 interface Interaction {
   status?: string;
+  usage?: { total_tokens?: number };
   steps?: { type?: string; content?: { type?: string; text?: string }[] }[];
 }
 
@@ -77,6 +78,7 @@ class AntigravityMessages {
     // Reserve input + the full visible output allowance + agent reasoning room.
     const budget = Buffer.byteLength(request.system + JSON.stringify(input), "utf8") + request.max_tokens + 4096;
     const release = await this.gate.acquire(Math.ceil(budget * 1.05), options?.signal, this.onRetry);
+    let actualTokens: number | undefined;
     try {
       const signal = options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(150000)]) : AbortSignal.timeout(150000);
       const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
@@ -108,10 +110,16 @@ class AntigravityMessages {
       if (!["completed", "incomplete"].includes(result.status ?? "")) {
         throw new Error("Antigravity did not finish this phase. No incomplete app will be offered for deployment.");
       }
+      // Interactions usage.total_tokens includes the agent's reasoning, unlike
+      // visible output length. Never estimate actual usage from returned code.
+      const reportedTokens = result.usage?.total_tokens;
+      if (typeof reportedTokens === "number" && Number.isSafeInteger(reportedTokens) && reportedTokens > 0) {
+        actualTokens = reportedTokens;
+      }
       const output = result.steps?.filter(step => step.type === "model_output").at(-1);
       const text = (output?.content ?? []).filter(part => part.type === "text").map(part => part.text ?? "").join("");
       return { content: [{ type: "text", text, citations: null }], stop_reason: result.status === "incomplete" ? "max_tokens" : "end_turn" };
-    } finally { await release(); }
+    } finally { await release(actualTokens); }
   }
 }
 export async function batchProcess<T, R>(items: T[], processor: (item: T, index: number) => Promise<R>) {

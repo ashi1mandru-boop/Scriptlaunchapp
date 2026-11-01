@@ -11,8 +11,14 @@ const LEASE = 6 * 60000;
 type Entry = { id: string; tokens: number; expires: number };
 type Budget = { _id: string; entries: Entry[]; blockedUntil: number };
 export interface AiRateGate {
-  acquire(tokens: number, signal?: AbortSignal, waiting?: (message: string) => Promise<void>): Promise<() => Promise<void>>;
+  acquire(tokens: number, signal?: AbortSignal, waiting?: (message: string) => Promise<void>): Promise<(actualTokens?: number) => Promise<void>>;
   cooldown(ms: number): Promise<void>;
+}
+
+// Only Google's complete usage total may reduce a reservation. Missing or
+// invalid usage (including failed/aborted requests) keeps the original bound.
+export function settledTokens(reserved: number, actual?: number) {
+  return typeof actual === "number" && Number.isSafeInteger(actual) && actual > 0 ? Math.ceil(actual * 1.05) : reserved;
 }
 
 export function budgetWait(entries: Entry[], tokens: number, now: number, blockedUntil = 0) {
@@ -68,9 +74,12 @@ export const sharedAiRateGate: AiRateGate = {
         state = memory;
       }
       if (reserved) {
-        return async () => {
-          if (budgets) await budgets.updateOne({ _id: memory._id }, { $set: { "entries.$[entry].expires": Date.now() + WINDOW } }, { arrayFilters: [{ "entry.id": entry.id }] });
-          else entry.expires = Date.now() + WINDOW;
+        return async (actualTokens?: number) => {
+          const tokens = settledTokens(entry.tokens, actualTokens);
+          if (budgets) await budgets.updateOne({ _id: memory._id }, { $set: {
+            "entries.$[entry].expires": Date.now() + WINDOW, "entries.$[entry].tokens": tokens,
+          } }, { arrayFilters: [{ "entry.id": entry.id }] });
+          else { entry.expires = Date.now() + WINDOW; entry.tokens = tokens; }
         };
       }
       if (!notified) {

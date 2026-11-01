@@ -24,6 +24,45 @@ const sources = [
   "<script>function load(){return 17}load();</script>",
 ];
 
+test("simple form uses four calls with small metadata budgets and reuses completed files on resume", async () => {
+  const state: PhaseCheckpoint = { files: [], chunks: {} };
+  const simplePlan = { title: "Members", contracts: "listItems(): array; #form; #entries; maximum 17 members.",
+    files: [
+      { name: "Code", type: "SERVER_JS", responsibilities: "Persistent CRUD with 17 member limit." },
+      { name: "Index", type: "HTML", responsibilities: "Complete responsive form, styles, list and client CRUD." },
+    ] };
+  const calls: string[] = [];
+  const request = async (system: string, messages: { content: unknown }[], outputTokens?: number) => {
+    const prompt = String(messages[0].content);
+    if (prompt.startsWith("FINAL GUIDE")) {
+      calls.push("guide");
+      assert.equal(outputTokens, 2048);
+      assert.match(prompt, /id="form"/);
+      return response({ guideSteps: plan.guideSteps });
+    }
+    assert.match(prompt, /Preserve full CRUD and maximum 17 members/);
+    if (!prompt.includes("ASSIGNED FILE:")) {
+      calls.push("plan");
+      assert.match(system, /prefer exactly Code/);
+      assert.match(system, /never omit features/);
+      assert.equal(outputTokens, 4096);
+      return response(simplePlan);
+    }
+    const file = JSON.parse(prompt.match(/ASSIGNED FILE: (.+)\n/)![1]) as { name: string };
+    calls.push(file.name);
+    assert.equal(outputTokens, undefined, "Do not reduce source output capacity and force extra continuations");
+    return response(file.name === "Code" ? sources[0] : '<html><body><form id="form"></form><section id="entries"></section><script>function load(){return 17}load()</script></body></html>');
+  };
+  const run = () => generateInPhases("Preserve full CRUD and maximum 17 members", request, undefined, undefined, false, { state, save: async () => {} });
+  const app = await run();
+  assert.deepEqual(calls, ["plan", "Code", "Index", "guide"]);
+  assert.equal(app.files.length, 2);
+  const saved = structuredClone(state.files);
+  await run();
+  assert.deepEqual(calls, ["plan", "Code", "Index", "guide"], "A completed checkpoint incurs no new AI calls");
+  assert.deepEqual(state.files, saved);
+});
+
 test("large completed files use compact interfaces and a continuation tail without dropping requirements or saved source", async () => {
   const state: PhaseCheckpoint = { files: [], chunks: {} };
   const checkpoint = { state, save: async () => {} };

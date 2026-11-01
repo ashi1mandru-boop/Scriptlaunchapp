@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createAiClient, GENERATION_MODEL, GeminiError } from "../src/lib/apps-script/ai-client";
-import { budgetWait, type AiRateGate } from "../src/lib/apps-script/ai-rate-limit";
+import { budgetWait, settledTokens, type AiRateGate } from "../src/lib/apps-script/ai-rate-limit";
 
 const originalFetch = globalThis.fetch;
 process.env.GEMINI_API_KEY = "test-key-not-a-secret";
@@ -115,4 +115,50 @@ test("rolling shared budget respects both RPM and TPM and shared cooldown", () =
   assert.equal(budgetWait(full, 1, now), 1000);
   assert.equal(budgetWait([], 1, now, now + 7000), 7000);
   assert.equal(budgetWait([{ id: "expired", tokens: 100000, expires: now }], 1, now), 0);
+});
+
+test("completed and incomplete interactions settle using provider totals, never visible text estimates", async () => {
+  for (const status of ["completed", "incomplete"]) {
+    let actual: number | undefined;
+    const tracked: AiRateGate = {
+      acquire: async () => async tokens => { actual = tokens; }, cooldown: async () => {},
+    };
+    globalThis.fetch = (async () => Response.json({
+      status, usage: { total_tokens: 1234 },
+      steps: [{ type: "model_output", content: [{ type: "text", text: "source" }] }],
+    })) as typeof fetch;
+    await createAiClient(undefined, tracked).messages.create(request);
+    assert.equal(actual, 1234);
+  }
+});
+
+test("missing, invalid or failed usage retains the conservative reservation", async () => {
+  for (const usage of [undefined, {}, { total_tokens: 0 }, { total_tokens: -1 }, { total_tokens: "42" }, { total_tokens: 1.5 }]) {
+    let actual: number | undefined = 999;
+    const tracked: AiRateGate = { acquire: async () => async tokens => { actual = tokens; }, cooldown: async () => {} };
+    globalThis.fetch = (async () => Response.json({
+      status: "completed", usage, steps: [{ type: "model_output", content: [{ type: "text", text: "source" }] }],
+    })) as typeof fetch;
+    await createAiClient(undefined, tracked).messages.create(request);
+    assert.equal(actual, undefined);
+  }
+  let actual: number | undefined = 999;
+  const tracked: AiRateGate = { acquire: async () => async tokens => { actual = tokens; }, cooldown: async () => {} };
+  globalThis.fetch = (async () => Response.json({ status: "failed", usage: { total_tokens: 1 } })) as typeof fetch;
+  await assert.rejects(createAiClient(undefined, tracked).messages.create(request));
+  assert.equal(actual, undefined);
+});
+
+test("settlement frees unused TPM but retains RPM, cooldown and over-budget usage", () => {
+  const now = 10000;
+  const entry = { id: "completed", tokens: 80000, expires: now + 60000 };
+  assert.equal(budgetWait([entry], 30000, now), 60000);
+  entry.tokens = settledTokens(entry.tokens, 12000);
+  assert.equal(entry.tokens, 12600);
+  assert.equal(budgetWait([entry], 30000, now), 0);
+  assert.equal(budgetWait([entry], 30000, now, now + 5000), 5000);
+  assert.equal(budgetWait(Array.from({ length: 60 }, (_, i) => ({ ...entry, id: String(i), tokens: 1 })), 1, now), 60000);
+  assert.equal(settledTokens(80000), 80000);
+  assert.equal(settledTokens(80000, NaN), 80000);
+  assert.equal(settledTokens(80000, 90000), 94500);
 });

@@ -44,3 +44,9 @@ Handle future source-budget generation errors by returning the error to the LLM,
 **Why:** The user repeated this requirement after all generated files finished but their assembled source exceeded the safe source budget. They explicitly limited these instructions to future generation quota errors, not existing setups.
 
 **How to apply:** Keep original completed source checkpoints separate from optimization candidates, preserve requested features and interfaces, and validate the final expanded bundle, not just individual fragments. Splitting alone cannot fix an aggregate-size limit. Do not bulk-rewrite saved versions, auto-repair deployed apps, or restart historical failures under this policy.
+
+Prefer the fewest coherent generation files for small forms and single-page CRUD apps; do not apply large-app modular scaffolding indiscriminately. Keep existing checkpoint plans intact.
+
+**Why:** The user reported not finishing even one small form because generation took too long, timed out and consumed too much API usage. Each additional phase repeats instructions, incurs agent work and may wait on shared quotas.
+
+**How to apply:** Encourage compact complete implementations without unsolicited features or decorative source. Keep larger apps modular, preserve all requested behaviors, and retain full source output capacity rather than forcing extra continuation requests. Mocked call-count tests are not proof of live generation speed.
